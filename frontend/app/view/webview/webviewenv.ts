@@ -9,7 +9,7 @@ export type WebViewEnv = WaveEnvSubset<{
         getWebviewPreload: WaveEnv["electron"]["getWebviewPreload"];
         clearWebviewStorage: WaveEnv["electron"]["clearWebviewStorage"];
         getConfigDir: WaveEnv["electron"]["getConfigDir"];
-        setWebviewFocus: WaveEnv["electron"]["setWebviewFocus"];
+        registerWebviewKeyboardTarget: WaveEnv["electron"]["registerWebviewKeyboardTarget"];
     };
     rpc: {
         FetchSuggestionsCommand: WaveEnv["rpc"]["FetchSuggestionsCommand"];

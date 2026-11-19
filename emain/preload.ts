@@ -43,8 +43,9 @@ contextBridge.exposeInMainWorld("api", {
     onMenuItemAbout: (callback) => ipcRenderer.on("menu-item-about", callback),
     updateWindowControlsOverlay: (rect) => ipcRenderer.send("update-window-controls-overlay", rect),
     onReinjectKey: (callback) => ipcRenderer.on("reinject-key", (_event, waveEvent) => callback(waveEvent)),
-    setWebviewFocus: (focused: number) => ipcRenderer.send("webview-focus", focused),
-    registerGlobalWebviewKeys: (keys) => ipcRenderer.send("register-global-webview-keys", keys),
+    registerWebviewKeyboardTarget: (guestId, useWidgetKeys) =>
+        ipcRenderer.send("register-webview-keyboard-target", guestId, useWidgetKeys),
+    registerGlobalWebviewKeys: (keys, widgetKeys) => ipcRenderer.send("register-global-webview-keys", keys, widgetKeys),
     onControlShiftStateUpdate: (callback) =>
         ipcRenderer.on("control-shift-state-update", (_event, state) => callback(state)),
     createWorkspace: () => ipcRenderer.send("create-workspace"),

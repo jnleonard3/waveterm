@@ -63,6 +63,7 @@ interface InputProps {
     onFocus?: () => void;
     onBlur?: () => void;
     placeholder?: string;
+    ariaLabel?: string;
     defaultValue?: string;
     required?: boolean;
     maxLength?: number;
@@ -85,6 +86,7 @@ const Input = memo(
                 onFocus,
                 onBlur,
                 placeholder,
+                ariaLabel,
                 defaultValue = "",
                 required,
                 maxLength,
@@ -142,6 +144,7 @@ const Input = memo(
                     onFocus={handleFocus}
                     onBlur={handleBlur}
                     placeholder={placeholder}
+                    aria-label={ariaLabel}
                     maxLength={maxLength}
                     autoFocus={autoFocus}
                     disabled={disabled}

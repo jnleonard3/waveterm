@@ -16,6 +16,10 @@ type SearchProps = SearchAtoms & {
     onSearch?: (search: string) => void;
     onNext?: () => void;
     onPrev?: () => void;
+    onClose?: (hadFocus: boolean) => void;
+    placeholder?: string;
+    ariaLabel?: string;
+    noMatches?: boolean;
 };
 
 const SearchComponent = ({
@@ -33,6 +37,10 @@ const SearchComponent = ({
     onSearch,
     onNext,
     onPrev,
+    onClose,
+    placeholder = "Search",
+    ariaLabel,
+    noMatches,
 }: SearchProps) => {
     const [isOpen, setIsOpen] = useAtom<boolean>(isOpenAtom);
     const [search, setSearch] = useAtom<string>(searchAtom);
@@ -40,6 +48,20 @@ const SearchComponent = ({
     const [numResults, setNumResults] = useAtom<number>(numResultsAtom);
     const [focusInputCounter, setFocusInputCounter] = useAtom<number>(focusInputAtom);
     const inputRef = useRef<HTMLInputElement>(null);
+    const focusWithinRef = useRef(false);
+    const onCloseRef = useRef(onClose);
+    onCloseRef.current = onClose;
+
+    const handleFocusIn = useCallback(() => {
+        focusWithinRef.current = true;
+    }, []);
+    const handleFocusOut = useCallback((e: React.FocusEvent) => {
+        // unmounting a focused element reports a blur on a detached node; that is not the user moving focus
+        if (e.target instanceof Node && !e.target.isConnected) {
+            return;
+        }
+        focusWithinRef.current = false;
+    }, []);
 
     const handleOpenChange = useCallback((open: boolean) => {
         setIsOpen(open);
@@ -47,6 +69,9 @@ const SearchComponent = ({
 
     useEffect(() => {
         if (!isOpen) {
+            const hadFocus = focusWithinRef.current;
+            focusWithinRef.current = false;
+            onCloseRef.current?.(hadFocus);
             setSearch("");
             setIndex(0);
             setNumResults(0);
@@ -121,9 +146,14 @@ const SearchComponent = ({
                     onNextWrapper();
                 }
                 e.preventDefault();
+                return;
+            }
+            if (onClose && e.key === "Escape") {
+                setIsOpen(false);
+                e.preventDefault();
             }
         },
-        [onPrevWrapper, onNextWrapper, setIsOpen]
+        [onPrevWrapper, onNextWrapper, onClose, setIsOpen]
     );
 
     const prevDecl: IconButtonDecl = {
@@ -157,21 +187,28 @@ const SearchComponent = ({
         <>
             {isOpen && (
                 <FloatingPortal>
-                    <div className="search-container" style={{ ...floatingStyles }} ref={refs.setFloating}>
+                    <div
+                        className="search-container"
+                        style={{ ...floatingStyles }}
+                        ref={refs.setFloating}
+                        onFocus={handleFocusIn}
+                        onBlur={handleFocusOut}
+                    >
                         <Input
                             ref={inputRef}
-                            placeholder="Search"
+                            placeholder={placeholder}
+                            ariaLabel={ariaLabel ?? placeholder}
                             value={search}
                             onChange={setSearch}
                             onKeyDown={onKeyDown}
                             autoFocus
                         />
                         <div
-                            className={clsx("search-results", { hidden: numResults === 0 })}
+                            className={clsx("search-results", { hidden: numResults === 0 && !noMatches })}
                             aria-live="polite"
                             aria-label="Search Results"
                         >
-                            {index + 1}/{numResults}
+                            {numResults === 0 ? "No matches" : `${index + 1}/${numResults}`}
                         </div>
 
                         {(caseSensitiveDecl || wholeWordDecl || regexDecl) && (

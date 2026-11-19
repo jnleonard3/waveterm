@@ -37,8 +37,8 @@ const WaveContextBlockIdRetryMs = 200;
 
 const electronApp = electron.app;
 
-let webviewFocusId: number = null;
-let webviewKeys: string[] = [];
+// Registered per renderer: the main window and Builder register different key lists, and one must not replace the other.
+const webviewKeysByRenderer = new Map<number, { keys: string[]; widgetKeys: string[] }>();
 
 export function openBuilderWindow(appId?: string) {
     const normalizedAppId = appId || "";
@@ -393,48 +393,49 @@ export function initIpcHandlers() {
         event.returnValue = event.sender.getZoomFactor();
     });
 
-    const hasBeforeInputRegisteredMap = new Map<number, boolean>();
-
-    electron.ipcMain.on("webview-focus", (event: Electron.IpcMainEvent, focusedId: number) => {
-        webviewFocusId = focusedId;
-        console.log("webview-focus", focusedId);
-        if (focusedId == null) {
-            return;
-        }
+    const webviewKeyboardTargets = new Set<number>();
+    electron.ipcMain.on("register-webview-keyboard-target", (event, guestId: number, useWidgetKeys: boolean) => {
         const parentWc = event.sender;
-        const webviewWc = electron.webContents.fromId(focusedId);
-        if (webviewWc == null) {
-            webviewFocusId = null;
+        const webviewWc = electron.webContents.fromId(guestId);
+        if (webviewWc?.hostWebContents?.id !== parentWc.id || webviewKeyboardTargets.has(guestId)) {
             return;
         }
-        if (!hasBeforeInputRegisteredMap.get(focusedId)) {
-            hasBeforeInputRegisteredMap.set(focusedId, true);
-            webviewWc.on("before-input-event", (e, input) => {
-                let waveEvent = keyutil.adaptFromElectronKeyEvent(input);
-                handleCtrlShiftState(parentWc, waveEvent);
-                if (webviewFocusId != focusedId) {
+        webviewKeyboardTargets.add(guestId);
+        webviewWc.on("before-input-event", (e, input) => {
+            if (parentWc.isDestroyed() || !webviewWc.isFocused()) {
+                return;
+            }
+            const waveEvent = keyutil.adaptFromElectronKeyEvent(input);
+            handleCtrlShiftState(parentWc, waveEvent);
+            if (input.type !== "keyDown") {
+                return;
+            }
+            const registered = webviewKeysByRenderer.get(parentWc.id);
+            const keyDescs = useWidgetKeys
+                ? [...(registered?.keys ?? []), ...(registered?.widgetKeys ?? [])]
+                : (registered?.keys ?? []);
+            for (const keyDesc of keyDescs) {
+                if (keyutil.checkKeyPressed(waveEvent, keyDesc)) {
+                    e.preventDefault();
+                    parentWc.send("reinject-key", waveEvent);
+                    console.log("webview reinject-key", keyDesc);
                     return;
                 }
-                if (input.type != "keyDown") {
-                    return;
-                }
-                for (let keyDesc of webviewKeys) {
-                    if (keyutil.checkKeyPressed(waveEvent, keyDesc)) {
-                        e.preventDefault();
-                        parentWc.send("reinject-key", waveEvent);
-                        console.log("webview reinject-key", keyDesc);
-                        return;
-                    }
-                }
-            });
-            webviewWc.on("destroyed", () => {
-                hasBeforeInputRegisteredMap.delete(focusedId);
-            });
-        }
+            }
+        });
+        webviewWc.once("destroyed", () => {
+            webviewKeyboardTargets.delete(guestId);
+        });
     });
 
-    electron.ipcMain.on("register-global-webview-keys", (event, keys: string[]) => {
-        webviewKeys = keys ?? [];
+    electron.ipcMain.on("register-global-webview-keys", (event, keys: string[], widgetKeys?: string[]) => {
+        const rendererId = event.sender.id;
+        if (!webviewKeysByRenderer.has(rendererId)) {
+            event.sender.once("destroyed", () => {
+                webviewKeysByRenderer.delete(rendererId);
+            });
+        }
+        webviewKeysByRenderer.set(rendererId, { keys: keys ?? [], widgetKeys: widgetKeys ?? [] });
     });
 
     electron.ipcMain.on("set-keyboard-chord-mode", (event) => {

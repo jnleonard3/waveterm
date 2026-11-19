@@ -4,7 +4,7 @@
 import { BlockNodeModel } from "@/app/block/blocktypes";
 import { Search, useSearch } from "@/app/element/search";
 import { globalStore } from "@/app/store/jotaiStore";
-import { getSimpleControlShiftAtom } from "@/app/store/keymodel";
+import { WebWidgetBrowserKeys, getSimpleControlShiftAtom } from "@/app/store/keymodel";
 import type { TabModel } from "@/app/store/tab-model";
 import { makeORef } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
@@ -17,6 +17,7 @@ import { MockBoundary } from "@/app/waveenv/mockboundary";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
 import { openLink } from "@/store/global";
 import { adaptFromReactOrNativeKeyEvent, checkKeyPressed } from "@/util/keyutil";
+import { isMacOS } from "@/util/platformutil";
 import { fireAndForget, useAtomValueSafe } from "@/util/util";
 import clsx from "clsx";
 import type { WebviewTag } from "electron";
@@ -75,6 +76,8 @@ export class WebViewModel implements ViewModel {
     userAgentType: Atom<string>;
     env: WebViewEnv;
     ctrlShiftUnsubFn: (() => void) | null = null;
+    findNoMatches = atom(false) as PrimitiveAtom<boolean>;
+    findRequestId: number = 0;
 
     constructor({ blockId, nodeModel, tabModel, waveEnv }: ViewModelInitType) {
         this.nodeModel = nodeModel;
@@ -192,6 +195,15 @@ export class WebViewModel implements ViewModel {
                     icon: mobileIcon,
                     title: mobileTitle,
                     noAction: true,
+                });
+            }
+
+            if (this.viewType == "web") {
+                buttons.push({
+                    elemtype: "iconbutton",
+                    icon: "magnifying-glass",
+                    title: "Find in Page",
+                    click: () => this.activateFind(),
                 });
             }
 
@@ -385,6 +397,7 @@ export class WebViewModel implements ViewModel {
             })
         );
         globalStore.set(this.url, url);
+        this.stopFind();
         if (this.searchAtoms) {
             globalStore.set(this.searchAtoms.isOpen, false);
         }
@@ -561,10 +574,57 @@ export class WebViewModel implements ViewModel {
         }
     }
 
+    activateFind(): boolean {
+        if (!this.searchAtoms) {
+            return false;
+        }
+        if (globalStore.get(this.searchAtoms.isOpen)) {
+            const cur = globalStore.get(this.searchAtoms.focusInput) as number;
+            globalStore.set(this.searchAtoms.focusInput, cur + 1);
+            return true;
+        }
+        globalStore.set(this.searchAtoms.isOpen, true);
+        return true;
+    }
+
+    stopFind() {
+        if (this.findRequestId === 0) {
+            return;
+        }
+        this.findRequestId = 0;
+        try {
+            this.webviewRef.current?.stopFindInPage("clearSelection");
+        } catch (e) {
+            console.error("Failed to clear search", e);
+        }
+    }
+
+    focusUrlInput() {
+        this.urlInputRef?.current?.focus();
+        this.urlInputRef?.current?.select();
+    }
+
+    isBrowserAliasEvent(e: WaveKeyboardEvent): boolean {
+        if (this.viewType != "web" || isMacOS()) {
+            return false;
+        }
+        return WebWidgetBrowserKeys.some((key) => checkKeyPressed(e, key));
+    }
+
     keyDownHandler(e: WaveKeyboardEvent): boolean {
+        if (this.isBrowserAliasEvent(e)) {
+            if (checkKeyPressed(e, "Ctrl:f")) {
+                return this.activateFind();
+            }
+            if (checkKeyPressed(e, "Ctrl:l")) {
+                this.focusUrlInput();
+                return true;
+            }
+            this.webviewRef.current?.reload();
+            return true;
+        }
         if (checkKeyPressed(e, "Cmd:l")) {
-            this.urlInputRef?.current?.focus();
-            this.urlInputRef?.current?.select();
+            this.focusUrlInput();
             return true;
         }
         if (checkKeyPressed(e, "Cmd:r")) {
@@ -871,50 +931,57 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
     const searchVal = useAtomValue<string>(searchProps.searchValue);
     const setSearchIndex = useSetAtom(searchProps.resultsIndex);
     const setNumSearchResults = useSetAtom(searchProps.resultsCount);
-    searchProps.onSearch = useCallback((search: string) => {
-        if (!globalStore.get(model.domReady)) {
+    const noMatches = useAtomValue(model.findNoMatches);
+    const runFind = useCallback((text: string, opts: { findNext: boolean; forward?: boolean }) => {
+        const webview = model.webviewRef.current;
+        if (!text || webview == null || !globalStore.get(model.domReady)) {
             return;
         }
         try {
-            if (search) {
-                model.webviewRef.current?.findInPage(search, { findNext: true });
-            } else {
-                model.webviewRef.current?.stopFindInPage("clearSelection");
-            }
+            model.findRequestId = webview.findInPage(text, opts);
         } catch (e) {
             console.error("Failed to search", e);
         }
     }, []);
-    searchProps.onNext = useCallback(() => {
-        if (!globalStore.get(model.domReady)) {
+    searchProps.placeholder = "Find in page";
+    searchProps.ariaLabel = "Find in page";
+    searchProps.noMatches = noMatches;
+    searchProps.onSearch = useCallback((search: string) => {
+        globalStore.set(model.findNoMatches, false);
+        if (search) {
+            model.findRequestId = 0;
+            runFind(search, { findNext: true });
             return;
         }
-        try {
-            console.log("search next", searchVal);
-            model.webviewRef.current?.findInPage(searchVal, { findNext: false, forward: true });
-        } catch (e) {
-            console.error("Failed to search next", e);
-        }
+        model.stopFind();
+    }, []);
+    searchProps.onNext = useCallback(() => {
+        runFind(searchVal, { findNext: false, forward: true });
     }, [searchVal]);
     searchProps.onPrev = useCallback(() => {
-        if (!globalStore.get(model.domReady)) {
-            return;
-        }
-        try {
-            console.log("search prev", searchVal);
-            model.webviewRef.current?.findInPage(searchVal, { findNext: false, forward: false });
-        } catch (e) {
-            console.error("Failed to search prev", e);
-        }
+        runFind(searchVal, { findNext: false, forward: false });
     }, [searchVal]);
+    searchProps.onClose = useCallback((hadFocus: boolean) => {
+        model.stopFind();
+        globalStore.set(model.findNoMatches, false);
+        if (hadFocus && globalStore.get(model.nodeModel.isFocused)) {
+            model.webviewRef.current?.focus();
+        }
+    }, []);
     const onFoundInPage = useCallback((event: any) => {
         const result = event.result;
-        console.log("found in page", result);
-        if (!result) {
+        if (!result || result.requestId !== model.findRequestId) {
             return;
         }
-        setNumSearchResults(result.matches);
-        setSearchIndex(result.activeMatchOrdinal - 1);
+        if (result.activeMatchOrdinal > 0) {
+            setSearchIndex(result.activeMatchOrdinal - 1);
+        }
+        if (result.matches >= 0) {
+            setNumSearchResults(result.matches);
+        }
+        if (result.finalUpdate) {
+            globalStore.set(model.findNoMatches, result.matches === 0);
+        }
     }, []);
     // End Search
 
@@ -1055,14 +1122,11 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
             }
         };
         const webviewFocus = () => {
-            env.electron.setWebviewFocus(webview.getWebContentsId());
             model.nodeModel.focusNode();
-        };
-        const webviewBlur = () => {
-            env.electron.setWebviewFocus(null);
         };
         const handleDomReady = () => {
             globalStore.set(model.domReady, true);
+            env.electron.registerWebviewKeyboardTarget(webview.getWebContentsId(), model.viewType === "web");
             setBgColor();
         };
         const handleMediaPlaying = () => {
@@ -1080,7 +1144,6 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
         webview.addEventListener("new-window", newWindowHandler);
         webview.addEventListener("did-fail-load", failLoadHandler);
         webview.addEventListener("focus", webviewFocus);
-        webview.addEventListener("blur", webviewBlur);
         webview.addEventListener("dom-ready", handleDomReady);
         webview.addEventListener("media-started-playing", handleMediaPlaying);
         webview.addEventListener("media-paused", handleMediaPaused);
@@ -1096,7 +1159,6 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
             webview.removeEventListener("did-start-loading", startLoadingHandler);
             webview.removeEventListener("did-stop-loading", stopLoadingHandler);
             webview.removeEventListener("focus", webviewFocus);
-            webview.removeEventListener("blur", webviewBlur);
             webview.removeEventListener("dom-ready", handleDomReady);
             webview.removeEventListener("media-started-playing", handleMediaPlaying);
             webview.removeEventListener("media-paused", handleMediaPaused);
