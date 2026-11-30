@@ -4,6 +4,7 @@
 import { RpcApi } from "@/app/store/wshclientapi";
 import { adaptFromElectronKeyEvent, checkKeyPressed } from "@/util/keyutil";
 import { CHORD_TIMEOUT } from "@/util/sharedconst";
+import { fireAndForget } from "@/util/util";
 import { Rectangle, shell, WebContentsView } from "electron";
 import { createNewWaveWindow, getWaveWindowById } from "emain/emain-window";
 import path from "path";
@@ -345,7 +346,7 @@ export async function getOrCreateWebViewForTab(waveWindowId: string, tabId: stri
             if (wc.isDestroyed() || tabView.webContents == null || tabView.webContents.isDestroyed()) {
                 return;
             }
-            showWebviewContextMenu(wc, params);
+            fireAndForget(() => showWebviewContextMenu(wc, params));
         });
     });
     tabView.webContents.on("before-input-event", (e, input) => {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { contextBridge, ipcRenderer } from "electron";
+import { initWebviewSpellTargeting } from "./preload-webview-spell";
 
 document.addEventListener("mouseup", (event) => {
     // Mouse button 3 = back, button 4 = forward
@@ -13,6 +14,8 @@ document.addEventListener("mouseup", (event) => {
         ipcRenderer.send("webview-mouse-navigate", event.button === 3 ? "back" : "forward");
     }
 });
+
+initWebviewSpellTargeting();
 
 // The webview runs with context isolation on (the <webview> sets no webpreferences override), so the page's
 // main world only sees what contextBridge exposes. The main process decides per call whether this page may

@@ -28,17 +28,28 @@ import { handleCtrlShiftState } from "./emain-util";
 import { getWaveVersion } from "./emain-wavesrv";
 import { getBlockIdByWebContentsId } from "./emain-web";
 import { getWaveContextDomains, openExternalUrl } from "./emain-webview-links";
-import { buildWebviewMenuItems } from "./emain-webview-menu";
+import { buildWebviewMenuItems, isValidSpellTarget, mergeSpellTarget, WebviewSpellTarget } from "./emain-webview-menu";
 import { createNewWaveWindow, getWaveWindowByTabId, getWaveWindowByWebContentsId } from "./emain-window";
 import { ElectronWshClient } from "./emain-wsh";
 
 const WaveContextBlockIdAttempts = 15;
 const WaveContextBlockIdRetryMs = 200;
+const SpellTargetTimeoutMs = 150;
 
 const electronApp = electron.app;
 
 // Registered per renderer: the main window and Builder register different key lists, and one must not replace the other.
 const webviewKeysByRenderer = new Map<number, { keys: string[]; widgetKeys: string[] }>();
+
+type SpellTargetRequest = {
+    wcId: number;
+    resolve: (target: WebviewSpellTarget) => void;
+};
+
+let nextSpellTargetReqId = 1;
+const spellTargetRequests = new Map<number, SpellTargetRequest>();
+// Only a replacement main asked for may fall back to wc.insertText, so a page cannot inject text on its own.
+const pendingSpellInserts = new Map<number, { targetId: number; value: string }>();
 
 export function openBuilderWindow(appId?: string) {
     const normalizedAppId = appId || "";
@@ -200,17 +211,50 @@ function saveImageFileWithNativeDialog(
         });
 }
 
-export function showWebviewContextMenu(wc: electron.WebContents, params: electron.ContextMenuParams) {
+// The webview preload records which misspelled word the right-click targets (click point first, then caret or
+// selection), because Chromium's misspelledWord is only set when the selection lines up with the whole word.
+function requestSpellTarget(wc: electron.WebContents, params: electron.ContextMenuParams): Promise<WebviewSpellTarget> {
+    if (!params.isEditable || (params.frame != null && params.frame !== wc.mainFrame)) {
+        return Promise.resolve(null);
+    }
+    const reqId = nextSpellTargetReqId++;
+    return new Promise((resolve) => {
+        const timeoutId = setTimeout(() => {
+            spellTargetRequests.delete(reqId);
+            resolve(null);
+        }, SpellTargetTimeoutMs);
+        spellTargetRequests.set(reqId, {
+            wcId: wc.id,
+            resolve: (target) => {
+                clearTimeout(timeoutId);
+                spellTargetRequests.delete(reqId);
+                resolve(target);
+            },
+        });
+        wc.send("webview-spell-target-request", reqId);
+    });
+}
+
+export async function showWebviewContextMenu(wc: electron.WebContents, params: electron.ContextMenuParams) {
+    const spellTarget = await requestSpellTarget(wc, params);
+    if (wc.isDestroyed()) {
+        return;
+    }
     const hostWc = wc.hostWebContents;
     const win = hostWc == null || hostWc.isDestroyed() ? null : getWaveWindowByWebContentsId(hostWc.id);
     if (win == null) {
         return;
     }
-    const descs = buildWebviewMenuItems({
-        ...params,
-        canGoBack: wc.navigationHistory.canGoBack(),
-        canGoForward: wc.navigationHistory.canGoForward(),
-    });
+    const menuParams = mergeSpellTarget(
+        {
+            ...params,
+            canGoBack: wc.navigationHistory.canGoBack(),
+            canGoForward: wc.navigationHistory.canGoForward(),
+        },
+        spellTarget
+    );
+    const targetId = spellTarget?.id;
+    const descs = buildWebviewMenuItems(menuParams);
     const linkURL = params.linkURL;
     const srcURL = params.srcURL;
     const menu = new electron.Menu();
@@ -256,10 +300,15 @@ export function showWebviewContextMenu(wc: electron.WebContents, params: electro
                         wc.selectAll();
                         break;
                     case "replace-misspelling":
-                        wc.replaceMisspelling(desc.value);
+                        if (targetId == null) {
+                            wc.replaceMisspelling(desc.value);
+                            break;
+                        }
+                        pendingSpellInserts.set(wc.id, { targetId, value: desc.value });
+                        wc.send("webview-spell-replace", targetId, desc.value);
                         break;
                     case "add-to-dictionary":
-                        wc.session.addWordToSpellCheckerDictionary(params.misspelledWord);
+                        wc.session.addWordToSpellCheckerDictionary(menuParams.misspelledWord);
                         break;
                     case "back":
                         wc.navigationHistory.goBack();
@@ -297,6 +346,36 @@ export function initIpcHandlers() {
             event.sender.navigationHistory.goForward();
         }
     });
+
+    electron.ipcMain.on(
+        "webview-spell-target-response",
+        (event: electron.IpcMainEvent, reqId: unknown, target: unknown) => {
+            if (typeof reqId !== "number") {
+                return;
+            }
+            const req = spellTargetRequests.get(reqId);
+            if (req == null || req.wcId !== event.sender.id) {
+                return;
+            }
+            req.resolve(isValidSpellTarget(target) ? target : null);
+        }
+    );
+
+    electron.ipcMain.on(
+        "webview-spell-insert-text",
+        (event: electron.IpcMainEvent, targetId: unknown, value: unknown) => {
+            const sender = event.sender;
+            const pending = pendingSpellInserts.get(sender.id);
+            pendingSpellInserts.delete(sender.id);
+            if (pending == null || pending.targetId !== targetId || pending.value !== value) {
+                return;
+            }
+            if (sender.isDestroyed() || event.senderFrame !== sender.mainFrame) {
+                return;
+            }
+            sender.insertText(pending.value);
+        }
+    );
 
     electron.ipcMain.handle("webview-get-wave-context", async (event): Promise<WaveContext | null> => {
         const sender = event.sender;

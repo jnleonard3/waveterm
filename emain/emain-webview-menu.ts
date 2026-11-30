@@ -48,7 +48,30 @@ export type WebviewMenuItemDesc = {
     value?: string;
 };
 
+export type WebviewSpellTarget = {
+    id: number;
+    word: string;
+    suggestions: string[];
+};
+
 const MaxSpellSuggestions = 5;
+
+export function isValidSpellTarget(target: any): target is WebviewSpellTarget {
+    if (target == null || typeof target !== "object") {
+        return false;
+    }
+    if (typeof target.id !== "number" || typeof target.word !== "string" || target.word === "") {
+        return false;
+    }
+    return Array.isArray(target.suggestions) && target.suggestions.every((s: any) => typeof s === "string");
+}
+
+export function mergeSpellTarget<T extends WebviewMenuParams>(params: T, target: WebviewSpellTarget): T {
+    if (!params.isEditable || !isValidSpellTarget(target)) {
+        return params;
+    }
+    return { ...params, misspelledWord: target.word, dictionarySuggestions: target.suggestions };
+}
 
 export function isExternalOpenableUrl(url: string): boolean {
     if (url == null || url === "") {

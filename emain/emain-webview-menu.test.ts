@@ -6,6 +6,8 @@ import {
     buildWebviewMenuItems,
     isExternalDomainUrl,
     isExternalOpenableUrl,
+    isValidSpellTarget,
+    mergeSpellTarget,
     WebviewMenuParams,
 } from "./emain-webview-menu";
 
@@ -187,5 +189,45 @@ describe("spellcheck section", () => {
             "replace-misspelling",
             "add-to-dictionary",
         ]);
+    });
+});
+
+describe("mergeSpellTarget", () => {
+    const target = { id: 7, word: "qiuck", suggestions: ["quick", "quack"] };
+    it("the preload target wins over the native params", () => {
+        const merged = mergeSpellTarget({ isEditable: true, misspelledWord: "", dictionarySuggestions: [] }, target);
+        expect(merged.misspelledWord).toBe("qiuck");
+        expect(merged.dictionarySuggestions).toEqual(["quick", "quack"]);
+        expect(
+            buildWebviewMenuItems(merged)
+                .slice(0, 3)
+                .map((i) => i.label)
+        ).toEqual(["quick", "quack", "Add to Dictionary"]);
+    });
+    it("keeps native params without a target", () => {
+        const params = { isEditable: true, misspelledWord: "teh", dictionarySuggestions: ["the"] };
+        expect(mergeSpellTarget(params, null)).toBe(params);
+    });
+    it("ignores a target on a non-editable context", () => {
+        const params = { isEditable: false };
+        expect(mergeSpellTarget(params, target)).toBe(params);
+    });
+    it("ignores malformed targets", () => {
+        const params = { isEditable: true, misspelledWord: "teh", dictionarySuggestions: ["the"] };
+        expect(mergeSpellTarget(params, { id: "x", word: "a", suggestions: [] } as any)).toBe(params);
+        expect(mergeSpellTarget(params, { id: 1, word: "", suggestions: [] })).toBe(params);
+        expect(mergeSpellTarget(params, { id: 1, word: "a", suggestions: [3] } as any)).toBe(params);
+    });
+    it("shows No Guesses Found for a target with no suggestions", () => {
+        const merged = mergeSpellTarget({ isEditable: true }, { id: 1, word: "zzxq", suggestions: [] });
+        expect(buildWebviewMenuItems(merged)[0]).toMatchObject({ label: "No Guesses Found", enabled: false });
+    });
+});
+
+describe("isValidSpellTarget", () => {
+    it("accepts a well-formed target and rejects others", () => {
+        expect(isValidSpellTarget({ id: 1, word: "a", suggestions: ["b"] })).toBe(true);
+        expect(isValidSpellTarget(null)).toBe(false);
+        expect(isValidSpellTarget({ id: 1, word: "a" })).toBe(false);
     });
 });
