@@ -73,6 +73,29 @@ function ProcessView(_props: { model: ProcessViewModel }) {
         [runAction]
     );
 
+    const [restartingAll, setRestartingAll] = React.useState(false);
+    const onRestartAll = React.useCallback(async () => {
+        const targets = (statuses ?? []).filter((s) => s.running);
+        if (targets.length == 0) {
+            return;
+        }
+        setRestartingAll(true);
+        try {
+            const results = await Promise.allSettled(
+                targets.map((s) => RpcApi.ProcessRestartCommand(TabRpcClient, { id: s.id }))
+            );
+            const failures = results
+                .map((r, i) => (r.status == "rejected" ? `${targets[i].name}: ${String(r.reason)}` : null))
+                .filter((f) => f != null);
+            await refresh();
+            if (failures.length > 0) {
+                setError(`restart failed: ${failures.join("; ")}`);
+            }
+        } finally {
+            setRestartingAll(false);
+        }
+    }, [statuses, refresh]);
+
     const runningCount = statuses?.filter((s) => s.running).length ?? 0;
 
     return (
@@ -81,9 +104,20 @@ function ProcessView(_props: { model: ProcessViewModel }) {
                 <span className="text-secondary">
                     {statuses?.length ?? 0} {statuses?.length == 1 ? "process" : "processes"}, {runningCount} running
                 </span>
-                <Button className="ml-auto grey outline cursor-pointer" onClick={editConfig}>
-                    Edit config
-                </Button>
+                <div className="ml-auto flex items-center gap-1">
+                    {statuses?.length > 0 && (
+                        <Button
+                            className="grey outline cursor-pointer"
+                            disabled={runningCount == 0 || restartingAll}
+                            onClick={onRestartAll}
+                        >
+                            {restartingAll ? "Restarting…" : "Restart all"}
+                        </Button>
+                    )}
+                    <Button className="grey outline cursor-pointer" onClick={editConfig}>
+                        Edit config
+                    </Button>
+                </div>
             </div>
             {error && <div className="text-error px-3 py-2">{error}</div>}
             <div className="flex-1 min-h-0 overflow-auto">

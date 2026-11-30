@@ -74,6 +74,17 @@
     --container-tiny: 120px;
 
     --z-window-drag: 100;
+
+    --animate-pid-flash: pid-flash 1.5s ease-out;
+
+    @keyframes pid-flash {
+        from {
+            background-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+        }
+        to {
+            background-color: transparent;
+        }
+    }
 }
 
 /* Applied when body.nohover is set — used to suppress hover effects during tab remount to prevent ghost-hover flicker */

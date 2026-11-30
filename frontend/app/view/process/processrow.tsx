@@ -17,13 +17,6 @@ function statusDotClass(status: ProcessStatusData): string {
     return "bg-gray-500";
 }
 
-function statusText(status: ProcessStatusData): string {
-    if (status.running) {
-        return `pid ${status.pid}`;
-    }
-    return status.lastexit ?? "";
-}
-
 type ProcessRowProps = {
     status: ProcessStatusData;
     onStart: (id: string) => void;
@@ -34,7 +27,10 @@ type ProcessRowProps = {
 export const ProcessRow = React.memo(({ status, onStart, onRestart, onStop }: ProcessRowProps) => {
     const [expanded, setExpanded] = React.useState(false);
     const tooltip = status.cwd ? `${status.cmd}\n(in ${status.cwd})` : status.cmd;
-    const text = statusText(status);
+    const pid = status.running ? status.pid : null;
+    const mountPidRef = React.useRef(pid);
+    const flashPid = pid != null && pid !== mountPidRef.current;
+    const lastExit = status.running ? "" : (status.lastexit ?? "");
 
     return (
         <div className="border-b border-border px-3 py-2">
@@ -50,9 +46,17 @@ export const ProcessRow = React.memo(({ status, onStart, onRestart, onStop }: Pr
                 <span className="truncate font-medium min-w-0" title={tooltip}>
                     {status.name}
                 </span>
-                {text && (
-                    <span className="truncate text-secondary text-xs min-w-0" title={text}>
-                        {text}
+                {pid != null && (
+                    <span className="truncate text-secondary text-xs min-w-0" title={`pid ${pid}`}>
+                        pid{" "}
+                        <span key={pid} className={cn("rounded px-1", flashPid && "motion-safe:animate-pid-flash")}>
+                            {pid}
+                        </span>
+                    </span>
+                )}
+                {lastExit && (
+                    <span className="truncate text-secondary text-xs min-w-0" title={lastExit}>
+                        {lastExit}
                     </span>
                 )}
                 {!status.onstartup && (
