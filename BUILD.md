@@ -127,6 +127,16 @@ If you're on Linux ARM64, run the following:
 USE_SYSTEM_FPM=1 task package
 ```
 
+#### Local beta builds
+
+For local beta builds, run `task version -- none true` before packaging whenever you want a new installer version. Starting from `0.14.5`, the first two bumps produce `0.14.6-beta.0` and `0.14.6-beta.1`. Then build the package as usual; for a Fedora RPM, run:
+
+```sh
+task package -- --linux rpm
+```
+
+The RPM records the version with a tilde (for example `0.14.6~beta.1-1`), so each beta sorts above the previous one and below the stable `0.14.6` release. To promote the beta to stable, run `task version -- none false`.
+
 ## Debugging
 
 ### Frontend logs
