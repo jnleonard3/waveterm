@@ -17,7 +17,7 @@ import {
     WOS,
 } from "@/store/global";
 import * as services from "@/store/services";
-import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
+import { PLATFORM } from "@/util/platformutil";
 import { base64ToArray, fireAndForget } from "@/util/util";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
@@ -40,6 +40,7 @@ import {
     bufferLinesToText,
     createTempFileFromBlob,
     extractAllClipboardData,
+    isLinkOpenModifierPressed,
     normalizeCursorStyle,
     quoteForPosixShell,
     trimTerminalSelection,
@@ -122,6 +123,24 @@ export class TermWrap {
     inSyncTransaction: boolean = false;
     inRepaintTransaction: boolean = false;
 
+    handleLinkActivate = (e: MouseEvent, uri: string) => {
+        e.preventDefault();
+        if (!isLinkOpenModifierPressed(e, PLATFORM)) {
+            return;
+        }
+        fireAndForget(() => openLink(uri));
+    };
+
+    handleLinkHover = (e: MouseEvent, uri: string) => {
+        this.hoveredLinkUri = uri;
+        this.onLinkHover?.(uri, e.clientX, e.clientY);
+    };
+
+    handleLinkLeave = () => {
+        this.hoveredLinkUri = null;
+        this.onLinkHover?.(null, 0, 0);
+    };
+
     constructor(
         tabId: string,
         blockId: string,
@@ -143,7 +162,10 @@ export class TermWrap {
         this.lastCommandAtom = jotai.atom(null) as jotai.PrimitiveAtom<string | null>;
         this.claudeCodeActiveAtom = jotai.atom(false);
         this.webglEnabledAtom = jotai.atom(false) as jotai.PrimitiveAtom<boolean>;
-        this.terminal = new Terminal(options);
+        this.terminal = new Terminal({
+            ...options,
+            linkHandler: { activate: this.handleLinkActivate, hover: this.handleLinkHover, leave: this.handleLinkLeave },
+        });
         this.fitAddon = new FitAddon();
         this.serializeAddon = new SerializeAddon();
         this.searchAddon = new SearchAddon();
@@ -151,33 +173,7 @@ export class TermWrap {
         this.terminal.loadAddon(this.fitAddon);
         this.terminal.loadAddon(this.serializeAddon);
         this.terminal.loadAddon(
-            new WebLinksAddon(
-                (e, uri) => {
-                    e.preventDefault();
-                    switch (PLATFORM) {
-                        case PlatformMacOS:
-                            if (e.metaKey) {
-                                fireAndForget(() => openLink(uri));
-                            }
-                            break;
-                        default:
-                            if (e.ctrlKey) {
-                                fireAndForget(() => openLink(uri));
-                            }
-                            break;
-                    }
-                },
-                {
-                    hover: (e, uri) => {
-                        this.hoveredLinkUri = uri;
-                        this.onLinkHover?.(uri, e.clientX, e.clientY);
-                    },
-                    leave: () => {
-                        this.hoveredLinkUri = null;
-                        this.onLinkHover?.(null, 0, 0);
-                    },
-                }
-            )
+            new WebLinksAddon(this.handleLinkActivate, { hover: this.handleLinkHover, leave: this.handleLinkLeave })
         );
         this.setTermRenderer(WebGLSupported && waveOptions.useWebGl ? "webgl" : "dom");
         // Register OSC handlers

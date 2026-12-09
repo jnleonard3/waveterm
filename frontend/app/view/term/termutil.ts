@@ -4,6 +4,7 @@
 export const DefaultTermTheme = "default-dark";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { PlatformMacOS } from "@/util/platformutil";
 import * as TermTypes from "@xterm/xterm";
 import base64 from "base64-js";
 import { colord } from "colord";
@@ -15,6 +16,10 @@ export function trimTerminalSelection(text: string): string {
         .split("\n")
         .map((line) => line.trimEnd())
         .join("\n");
+}
+
+export function isLinkOpenModifierPressed(e: { metaKey: boolean; ctrlKey: boolean }, platform: string): boolean {
+    return platform === PlatformMacOS ? e.metaKey : e.ctrlKey;
 }
 
 export function normalizeCursorStyle(cursorStyle: string): TermTypes.Terminal["options"]["cursorStyle"] {
