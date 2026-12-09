@@ -164,7 +164,11 @@ export class TermWrap {
         this.webglEnabledAtom = jotai.atom(false) as jotai.PrimitiveAtom<boolean>;
         this.terminal = new Terminal({
             ...options,
-            linkHandler: { activate: this.handleLinkActivate, hover: this.handleLinkHover, leave: this.handleLinkLeave },
+            linkHandler: {
+                activate: this.handleLinkActivate,
+                hover: this.handleLinkHover,
+                leave: this.handleLinkLeave,
+            },
         });
         this.fitAddon = new FitAddon();
         this.serializeAddon = new SerializeAddon();
