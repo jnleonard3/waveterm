@@ -170,6 +170,14 @@ const BlockFull = memo(({ nodeModel, viewModel }: FullBlockProps) => {
         return () => observer.disconnect();
     }, []);
 
+    // Hidden content must not keep keyboard focus, or typing after a collapse would still reach the view (a terminal's shell).
+    useEffect(() => {
+        const activeElem = document.activeElement as HTMLElement | null;
+        if (contentFrozen && activeElem != null && contentRef.current?.contains(activeElem)) {
+            activeElem.blur();
+        }
+    }, [contentFrozen]);
+
     const blockContentStyle = useMemo<React.CSSProperties>(() => {
         const retVal: React.CSSProperties = {
             pointerEvents: disablePointerEvents ? "none" : undefined,
