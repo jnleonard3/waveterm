@@ -84,6 +84,7 @@ export enum LayoutTreeActionType {
     DeleteNode = "delete",
     FocusNode = "focus",
     MagnifyNodeToggle = "magnify",
+    CollapseNodeToggle = "collapse",
     ClearTree = "clear",
     ReplaceNode = "replace",
     SplitHorizontal = "splithorizontal",
@@ -272,6 +273,18 @@ export interface LayoutTreeFocusNodeAction extends LayoutTreeAction {
 }
 
 /**
+ * Action for toggling the collapsed state of a leaf node.
+ */
+export interface LayoutTreeCollapseNodeToggleAction extends LayoutTreeAction {
+    type: LayoutTreeActionType.CollapseNodeToggle;
+
+    /**
+     * The id of the node to collapse or expand;
+     */
+    nodeId: string;
+}
+
+/**
  * Action for toggling magnification of a node from the layout tree.
  */
 export interface LayoutTreeMagnifyNodeToggleAction extends LayoutTreeAction {
@@ -299,6 +312,10 @@ export interface LayoutNode {
     children?: LayoutNode[];
     flexDirection: FlexDirection;
     size: number;
+    /**
+     * Only set on leaves. A collapsed leaf shrinks to a header strip or icon rail; its stored size is kept so expanding restores it.
+     */
+    collapsed?: boolean;
 }
 
 export type LayoutTreeStateSetter = (value: LayoutState) => void;
@@ -391,11 +408,15 @@ export interface NodeModel {
     isResizing: Atom<boolean>;
     isFocused: Atom<boolean>;
     isMagnified: Atom<boolean>;
+    isCollapsed: Atom<boolean>;
+    canCollapse: Atom<boolean>;
+    collapseAxis: Atom<"row" | "column">;
     anyMagnified: Atom<boolean>;
     isEphemeral: Atom<boolean>;
     ready: Atom<boolean>;
     disablePointerEvents: Atom<boolean>;
     toggleMagnify: () => void;
+    toggleCollapse: () => void;
     focusNode: () => void;
     onClose: () => void;
     dragHandleRef?: React.RefObject<HTMLDivElement>;

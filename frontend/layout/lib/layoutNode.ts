@@ -128,7 +128,7 @@ export function findNode(node: LayoutNode, id: string): LayoutNode | undefined {
  * @returns The parent node, or undefined if no node with the given id was found.
  */
 export function findParent(node: LayoutNode, id: string): LayoutNode | undefined {
-    if (node.id === id || !node.children) return;
+    if (!node || node.id === id || !node.children) return;
     for (const child of node.children) {
         if (child.id === id) return node;
         const retVal = findParent(child, id);
@@ -205,6 +205,7 @@ export function balanceNode(
             if (node.children?.length === 1 && !node.children[0].children) {
                 node.data = node.children[0].data;
                 node.id = node.children[0].id;
+                node.collapsed = undefined;
                 node.children = undefined;
             }
             afterWalkCallback?.(node);
@@ -282,4 +283,31 @@ function findNextInsertLocationHelper(
 
 export function totalChildrenSize(node: LayoutNode): number {
     return node.children?.reduce((partialSum, child) => partialSum + child.size, 0);
+}
+
+/**
+ * Ensures something always fills the space: if every child of a parent is a collapsed leaf, the last child is expanded,
+ * and a lone root leaf is never collapsed.
+ * @param root The root of the tree to normalize in place.
+ */
+export function normalizeCollapsed(root: LayoutNode) {
+    if (root == null) {
+        return;
+    }
+    if (!root.children?.length) {
+        root.collapsed = undefined;
+        return;
+    }
+    walkNodes(root, (node) => {
+        if (!node.children?.length) {
+            return;
+        }
+        if (node.children.every((child) => isCollapsedLeaf(child))) {
+            node.children[node.children.length - 1].collapsed = undefined;
+        }
+    });
+}
+
+export function isCollapsedLeaf(node: LayoutNode): boolean {
+    return node.collapsed === true && !node.children?.length;
 }

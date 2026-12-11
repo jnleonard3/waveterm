@@ -100,3 +100,54 @@ export function navigateDirectionToOffset(direction: NavigateDirection): Point {
             return { x: 1, y: 0 };
     }
 }
+
+export type ChildRectInput = { size: number; collapsed?: boolean; hasChildren?: boolean };
+
+export type ChildRectsResult = {
+    rects: Dimensions[];
+    pixelToSizeRatio: number;
+};
+
+/**
+ * Lays out the children of a node along its direction. A collapsed leaf gets exactly collapsedPx; the remaining
+ * pixels are shared by the other children in proportion to their stored size. Stored sizes are never modified.
+ * @param nodeRect The rect of the parent node.
+ * @param isRow Whether the parent lays its children out left to right.
+ * @param children The sizes of the children, in order.
+ * @param collapsedPx The pixels given to each collapsed leaf along the parent's direction.
+ * @returns A rect per child, and the size-units-per-pixel ratio of the expanded children.
+ */
+export function computeChildRects(
+    nodeRect: Dimensions,
+    isRow: boolean,
+    children: ChildRectInput[],
+    collapsedPx: number
+): ChildRectsResult {
+    const isCollapsed = (child: ChildRectInput) => child.collapsed === true && !child.hasChildren;
+    const nodePixels = isRow ? nodeRect.width : nodeRect.height;
+    const numCollapsed = children.filter(isCollapsed).length;
+    const expandedPixels = Math.max(0, nodePixels - numCollapsed * collapsedPx);
+    const expandedSize = children.reduce((acc, child) => (isCollapsed(child) ? acc : acc + child.size), 0);
+    const pixelToSizeRatio = expandedSize / expandedPixels;
+
+    const rects: Dimensions[] = [];
+    let offset = isRow ? nodeRect.left : nodeRect.top;
+    for (const child of children) {
+        let childPixels: number;
+        if (isCollapsed(child)) {
+            childPixels = Math.min(collapsedPx, nodePixels);
+        } else if (expandedPixels === 0 || expandedSize === 0) {
+            childPixels = 0;
+        } else {
+            childPixels = child.size / pixelToSizeRatio;
+        }
+        rects.push({
+            top: isRow ? nodeRect.top : offset,
+            left: isRow ? offset : nodeRect.left,
+            width: isRow ? childPixels : nodeRect.width,
+            height: isRow ? nodeRect.height : childPixels,
+        });
+        offset += childPixels;
+    }
+    return { rects, pixelToSizeRatio };
+}

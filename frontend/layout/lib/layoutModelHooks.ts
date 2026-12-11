@@ -23,7 +23,7 @@ function getLayoutModelForTab(tabAtom: Atom<Tab>): LayoutModel {
         }
     }
     const layoutModel = new LayoutModel(tabAtom, globalStore.get, globalStore.set);
-    
+
     const staticTabId = globalStore.get(atoms.staticTabId);
     if (tabId === staticTabId) {
         const layoutStateAtom = getLayoutStateAtomFromTab(tabAtom, globalStore.get);
@@ -31,7 +31,7 @@ function getLayoutModelForTab(tabAtom: Atom<Tab>): LayoutModel {
             layoutModel.onBackendUpdate();
         });
     }
-    
+
     layoutModelMap.set(tabId, layoutModel);
     return layoutModel;
 }
@@ -78,6 +78,7 @@ export function useDebouncedNodeInnerRect(nodeModel: NodeModel): CSSProperties {
     const animationTimeS = useAtomValue(nodeModel.animationTimeS);
     const isMagnified = useAtomValue(nodeModel.isMagnified);
     const isResizing = useAtomValue(nodeModel.isResizing);
+    const isCollapsed = useAtomValue(nodeModel.isCollapsed);
     const prefersReducedMotion = useAtomValue(atoms.prefersReducedMotionAtom);
     const [innerRect, setInnerRect] = useState<CSSProperties>();
     const [innerRectDebounceTimeout, setInnerRectDebounceTimeout] = useState<NodeJS.Timeout>();
@@ -101,13 +102,18 @@ export function useDebouncedNodeInnerRect(nodeModel: NodeModel): CSSProperties {
     }, [innerRectDebounceTimeout]);
 
     useEffect(() => {
+        // While collapsed the node is a header strip or rail; the content keeps its last expanded size.
+        if (isCollapsed && !isMagnified) {
+            clearInnerRectDebounce();
+            return;
+        }
         if (prefersReducedMotion || isMagnified || isResizing) {
             clearInnerRectDebounce();
             setInnerRect(nodeInnerRect);
         } else {
             setInnerRectDebounced(nodeInnerRect);
         }
-    }, [nodeInnerRect]);
+    }, [nodeInnerRect, isCollapsed]);
 
     return innerRect;
 }

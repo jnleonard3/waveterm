@@ -31,7 +31,7 @@ import * as React from "react";
 import { BlockEnv } from "./blockenv";
 import { BlockFrameProps } from "./blocktypes";
 
-function handleHeaderContextMenu(
+export function handleHeaderContextMenu(
     e: React.MouseEvent<HTMLDivElement>,
     blockId: string,
     viewModel: ViewModel,
@@ -41,11 +41,20 @@ function handleHeaderContextMenu(
     e.preventDefault();
     e.stopPropagation();
     const magnified = globalStore.get(nodeModel.isMagnified);
+    const collapsed = globalStore.get(nodeModel.isCollapsed);
+    const canCollapse = globalStore.get(nodeModel.canCollapse);
     const menu: ContextMenuItem[] = [
         {
             label: magnified ? "Un-Magnify Block" : "Magnify Block",
             click: () => {
                 nodeModel.toggleMagnify();
+            },
+        },
+        {
+            label: collapsed ? "Expand Block" : "Collapse Block",
+            enabled: collapsed || canCollapse,
+            click: () => {
+                nodeModel.toggleCollapse();
             },
         },
         { type: "separator" },
@@ -124,6 +133,9 @@ const HeaderEndIcons = React.memo(({ viewModel, nodeModel, blockId }: HeaderEndI
     const magnified = jotai.useAtomValue(nodeModel.isMagnified);
     const ephemeral = jotai.useAtomValue(nodeModel.isEphemeral);
     const numLeafs = jotai.useAtomValue(nodeModel.numLeafs);
+    const collapsed = jotai.useAtomValue(nodeModel.isCollapsed);
+    const canCollapse = jotai.useAtomValue(nodeModel.canCollapse);
+    const collapseAxis = jotai.useAtomValue(nodeModel.collapseAxis);
     const magnifyDisabled = numLeafs <= 1;
     const showSplitButtons = jotai.useAtomValue(blockEnv.getSettingsKeyAtom("term:showsplitbuttons"));
 
@@ -182,6 +194,25 @@ const HeaderEndIcons = React.memo(({ viewModel, nodeModel, blockId }: HeaderEndI
         };
         endIconsElem.push(<IconButton key="add-to-layout" decl={addToLayoutDecl} />);
     } else {
+        const collapseIcon =
+            collapseAxis === "row"
+                ? collapsed
+                    ? "chevron-right"
+                    : "chevron-left"
+                : collapsed
+                  ? "chevron-up"
+                  : "chevron-down";
+        const collapseDecl: IconButtonDecl = {
+            elemtype: "iconbutton",
+            icon: collapseIcon,
+            title: collapsed ? "Expand Block" : "Collapse Block",
+            click: (e) => {
+                e.stopPropagation();
+                nodeModel.toggleCollapse();
+            },
+            disabled: !collapsed && !canCollapse,
+        };
+        endIconsElem.push(<IconButton key="collapse" decl={collapseDecl} className="block-frame-collapse" />);
         endIconsElem.push(
             <OptMagnifyButton
                 key="unmagnify"
@@ -228,6 +259,7 @@ const BlockFrame_Header = ({
     const hideViewName = util.useAtomValueSafe(viewModel?.hideViewName);
     const badge = jotai.useAtomValue(getBlockBadgeAtom(useTermHeader ? nodeModel.blockId : null));
     const magnified = jotai.useAtomValue(nodeModel.isMagnified);
+    const collapsed = jotai.useAtomValue(nodeModel.isCollapsed);
     const prevMagifiedState = React.useRef(magnified);
     const manageConnection = util.useAtomValueSafe(viewModel?.manageConnection);
     const iconColor = jotai.useAtomValue(waveEnv.getBlockMetaKeyAtom(nodeModel.blockId, "icon:color"));
@@ -246,11 +278,27 @@ const BlockFrame_Header = ({
 
     const viewIconElem = getViewIconElem(viewIconUnion, iconColor);
 
+    const handleHeaderClick = (e: React.MouseEvent<HTMLDivElement>) => {
+        if (!collapsed || magnified || preview) {
+            return;
+        }
+        if ((e.target as HTMLElement).closest("button, input, a, .iconbutton, .wave-iconbutton, [role=button]")) {
+            return;
+        }
+        nodeModel.toggleCollapse();
+        nodeModel.focusNode();
+    };
+
     return (
         <div
-            className={cn("block-frame-default-header", useTermHeader && "!pl-[2px]")}
+            className={cn(
+                "block-frame-default-header",
+                useTermHeader && "!pl-[2px]",
+                collapsed && !magnified && "cursor-pointer"
+            )}
             data-role="block-header"
             ref={dragHandleRef}
+            onClick={handleHeaderClick}
             onContextMenu={(e) => handleHeaderContextMenu(e, nodeModel.blockId, viewModel, nodeModel, waveEnv)}
         >
             {!useTermHeader && (

@@ -28,6 +28,9 @@ export function makeMockNodeModel(opts: MockNodeModelOpts): NodeModel {
         isResizing: atom(false),
         isFocused: isFocusedAtom,
         isMagnified: isMagnifiedAtom,
+        isCollapsed: atom(false),
+        canCollapse: atom(false),
+        collapseAxis: atom<"row" | "column">("column"),
         anyMagnified: atom((get) => get(isMagnifiedAtom)),
         isEphemeral: atom(false),
         ready: atom(true),
@@ -35,6 +38,7 @@ export function makeMockNodeModel(opts: MockNodeModelOpts): NodeModel {
         toggleMagnify: () => {
             globalStore.set(isMagnifiedAtom, !globalStore.get(isMagnifiedAtom));
         },
+        toggleCollapse: () => {},
         focusNode: () => {
             globalStore.set(isFocusedAtom, true);
         },

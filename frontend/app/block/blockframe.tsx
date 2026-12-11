@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { BlockModel } from "@/app/block/block-model";
-import { BlockFrame_Header } from "@/app/block/blockframe-header";
-import { blockViewToIcon, getViewIconElem, useTabBackground } from "@/app/block/blockutil";
+import { BlockFrame_Header, handleHeaderContextMenu } from "@/app/block/blockframe-header";
+import { blockViewToIcon, blockViewToName, getViewIconElem, useTabBackground } from "@/app/block/blockutil";
 import { ConnStatusOverlay } from "@/app/block/connstatusoverlay";
 import { ChangeConnectionBlockModal } from "@/app/modals/conntypeahead";
 import { getBlockComponentModel, globalStore, useBlockAtom } from "@/app/store/global";
@@ -91,6 +91,37 @@ const BlockMask = React.memo(({ nodeModel }: { nodeModel: NodeModel }) => {
     );
 });
 
+const BlockFrame_Rail = React.memo(({ nodeModel, viewModel }: { nodeModel: NodeModel; viewModel: ViewModel }) => {
+    const waveEnv = useWaveEnv<BlockEnv>();
+    const metaView = jotai.useAtomValue(waveEnv.getBlockMetaKeyAtom(nodeModel.blockId, "view"));
+    const metaFrameTitle = jotai.useAtomValue(waveEnv.getBlockMetaKeyAtom(nodeModel.blockId, "frame:title"));
+    const metaFrameIcon = jotai.useAtomValue(waveEnv.getBlockMetaKeyAtom(nodeModel.blockId, "frame:icon"));
+    const iconColor = jotai.useAtomValue(waveEnv.getBlockMetaKeyAtom(nodeModel.blockId, "icon:color"));
+    const viewName = metaFrameTitle ?? util.useAtomValueSafe(viewModel?.viewName) ?? blockViewToName(metaView);
+    const viewIconUnion = metaFrameIcon ?? util.useAtomValueSafe(viewModel?.viewIcon) ?? blockViewToIcon(metaView);
+    const viewIconElem = getViewIconElem(viewIconUnion, iconColor);
+
+    const handleClick = () => {
+        nodeModel.toggleCollapse();
+        nodeModel.focusNode();
+    };
+
+    return (
+        <div
+            className="block-frame-rail"
+            data-role="block-header"
+            ref={nodeModel.dragHandleRef}
+            title={`${viewName ?? ""} (click to expand)`}
+            onClick={handleClick}
+            onContextMenu={(e) => handleHeaderContextMenu(e, nodeModel.blockId, viewModel, nodeModel, waveEnv)}
+        >
+            <div className="block-frame-rail-icon">{viewIconElem}</div>
+            <div className="block-frame-rail-title">{viewName}</div>
+        </div>
+    );
+});
+BlockFrame_Rail.displayName = "BlockFrame_Rail";
+
 const BlockFrame_Default_Component = (props: BlockFrameProps) => {
     const waveEnv = useWaveEnv<BlockEnv>();
     const { nodeModel, viewModel, blockModel, preview, numBlocksInTab, children } = props;
@@ -106,6 +137,8 @@ const BlockFrame_Default_Component = (props: BlockFrameProps) => {
     const connModalOpen = jotai.useAtomValue(changeConnModalAtom);
     const isMagnified = jotai.useAtomValue(nodeModel.isMagnified);
     const isEphemeral = jotai.useAtomValue(nodeModel.isEphemeral);
+    const isCollapsed = jotai.useAtomValue(nodeModel.isCollapsed);
+    const collapseAxis = jotai.useAtomValue(nodeModel.collapseAxis);
     const [magnifiedBlockBlurAtom] = React.useState(() =>
         waveEnv.getSettingsKeyAtom("window:magnifiedblockblurprimarypx")
     );
@@ -165,6 +198,9 @@ const BlockFrame_Default_Component = (props: BlockFrameProps) => {
         <BlockFrame_Header {...props} connBtnRef={connBtnRef} changeConnModalAtom={changeConnModalAtom} />
     );
     const headerElemNoView = React.cloneElement(headerElem, { viewModel: null });
+    const showCollapsed = isCollapsed && !isMagnified && !preview;
+    const showRail = showCollapsed && collapseAxis === "row";
+    const showHeader = showCollapsed ? !showRail : !noHeader;
     return (
         <div
             className={clsx("block", "block-frame-default", "block-" + nodeModel.blockId, {
@@ -173,6 +209,8 @@ const BlockFrame_Default_Component = (props: BlockFrameProps) => {
                 "block-no-highlight": numBlocksInTab === 1 && !aiPanelVisible,
                 ephemeral: isEphemeral,
                 magnified: isMagnified,
+                collapsed: showCollapsed,
+                "collapsed-rail": showRail,
             })}
             data-blockid={nodeModel.blockId}
             onClick={blockModel?.onClick}
@@ -196,7 +234,8 @@ const BlockFrame_Default_Component = (props: BlockFrameProps) => {
                 />
             )}
             <div className="block-frame-default-inner" style={innerStyle}>
-                {noHeader || <ErrorBoundary fallback={headerElemNoView}>{headerElem}</ErrorBoundary>}
+                {showRail && <BlockFrame_Rail nodeModel={nodeModel} viewModel={viewModel} />}
+                {showHeader && <ErrorBoundary fallback={headerElemNoView}>{headerElem}</ErrorBoundary>}
                 {preview ? previewElem : children}
             </div>
             {preview || viewModel == null || !connModalOpen ? null : (

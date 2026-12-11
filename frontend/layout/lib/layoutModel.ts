@@ -11,9 +11,18 @@ import { splitAtom } from "jotai/utils";
 import { createRef, CSSProperties } from "react";
 import { debounce } from "throttle-debounce";
 import { getLayoutStateAtomFromTab } from "./layoutAtom";
-import { balanceNode, findNode, newLayoutNode, walkNodes } from "./layoutNode";
+import {
+    balanceNode,
+    findNode,
+    findParent,
+    isCollapsedLeaf,
+    newLayoutNode,
+    normalizeCollapsed,
+    walkNodes,
+} from "./layoutNode";
 import {
     clearTree,
+    collapseNodeToggle,
     computeMoveNode,
     deleteNode,
     focusNode,
@@ -35,6 +44,7 @@ import {
     LayoutTreeAction,
     LayoutTreeActionType,
     LayoutTreeClearTreeAction,
+    LayoutTreeCollapseNodeToggleAction,
     LayoutTreeComputeMoveNodeAction,
     LayoutTreeDeleteNodeAction,
     LayoutTreeFocusNodeAction,
@@ -56,7 +66,7 @@ import {
     ResizeHandleProps,
     TileLayoutContents,
 } from "./types";
-import { getCenter, navigateDirectionToOffset, setTransform } from "./utils";
+import { computeChildRects, getCenter, navigateDirectionToOffset, setTransform } from "./utils";
 
 interface ResizeContext {
     handleId: string;
@@ -71,6 +81,9 @@ interface ResizeContext {
 
 const DefaultGapSizePx = 3;
 const MinNodeSizePx = 40;
+// matches --header-height (frontend/app/theme.scss) plus the block frame padding and the tile gap, so a collapsed block shows a whole header or rail
+const CollapsedBlockBasePx = 30;
+const CollapsedBlockFramePx = 2;
 const DefaultAnimationTimeS = 0.15;
 
 export class LayoutModel {
@@ -674,6 +687,9 @@ export class LayoutModel {
                 magnifyNodeToggle(this.treeState, action as LayoutTreeMagnifyNodeToggleAction);
                 FocusManager.getInstance().requestNodeFocus();
                 break;
+            case LayoutTreeActionType.CollapseNodeToggle:
+                collapseNodeToggle(this.treeState, action as LayoutTreeCollapseNodeToggleAction);
+                break;
             case LayoutTreeActionType.ClearTree:
                 clearTree(this.treeState);
                 break;
@@ -732,6 +748,7 @@ export class LayoutModel {
                     ? (pendingAction as LayoutTreeResizeNodeAction)
                     : null;
             const resizeHandleSizePx = this.getter(this.resizeHandleSizePx);
+            const collapsedPx = CollapsedBlockBasePx + CollapsedBlockFramePx + this.getter(this.gapSizePx);
 
             const boundingRect = this.getBoundingRect();
 
@@ -743,10 +760,12 @@ export class LayoutModel {
                     newAdditionalProps,
                     newLeafs,
                     resizeHandleSizePx,
+                    collapsedPx,
                     magnifiedNodeSize,
                     boundingRect,
                     resizeAction
                 );
+            normalizeCollapsed(this.treeState.rootNode);
             if (balanceTree) this.treeState.rootNode = balanceNode(this.treeState.rootNode, callback);
             else walkNodes(this.treeState.rootNode, callback);
 
@@ -787,6 +806,7 @@ export class LayoutModel {
         additionalPropsMap: Record<string, LayoutNodeAdditionalProps>,
         leafs: LayoutNode[],
         resizeHandleSizePx: number,
+        collapsedPx: number,
         magnifiedNodeSizePct: number,
         boundingRect: Dimensions,
         resizeAction?: LayoutTreeResizeNodeAction
@@ -823,26 +843,26 @@ export class LayoutModel {
             return resizeAction?.resizeOperations.find((op) => op.nodeId === node.id)?.size ?? node.size;
         }
 
-        const additionalProps: LayoutNodeAdditionalProps = node.id in additionalPropsMap
-            ? additionalPropsMap[node.id]
-            : { treeKey: "0" };
+        const additionalProps: LayoutNodeAdditionalProps =
+            node.id in additionalPropsMap ? additionalPropsMap[node.id] : { treeKey: "0" };
 
         const nodeRect: Dimensions = node.id === this.treeState.rootNode.id ? boundingRect : additionalProps.rect;
         const nodeIsRow = node.flexDirection === FlexDirection.Row;
-        const nodePixels = nodeIsRow ? nodeRect.width : nodeRect.height;
-        const totalChildrenSize = node.children.reduce((acc, child) => acc + getNodeSize(child), 0);
-        const pixelToSizeRatio = totalChildrenSize / nodePixels;
+        const { rects, pixelToSizeRatio } = computeChildRects(
+            nodeRect,
+            nodeIsRow,
+            node.children.map((child) => ({
+                size: getNodeSize(child),
+                collapsed: child.collapsed,
+                hasChildren: child.children?.length > 0,
+            })),
+            collapsedPx
+        );
 
         let lastChildRect: Dimensions;
         const resizeHandles: ResizeHandleProps[] = [];
         node.children.forEach((child, i) => {
-            const childSize = getNodeSize(child);
-            const rect: Dimensions = {
-                top: !nodeIsRow && lastChildRect ? lastChildRect.top + lastChildRect.height : nodeRect.top,
-                left: nodeIsRow && lastChildRect ? lastChildRect.left + lastChildRect.width : nodeRect.left,
-                width: nodeIsRow ? childSize / pixelToSizeRatio : nodeRect.width,
-                height: nodeIsRow ? nodeRect.height : childSize / pixelToSizeRatio,
-            };
+            const rect = rects[i];
             const transform = setTransform(rect);
             additionalPropsMap[child.id] = {
                 rect,
@@ -850,9 +870,9 @@ export class LayoutModel {
                 treeKey: additionalProps.treeKey + i,
             };
 
-            // We only want the resize handles in between nodes, this ensures we have n-1 handles.
-            if (lastChildRect) {
-                const resizeHandleIndex = resizeHandles.length;
+            // We only want the resize handles in between expanded nodes. A handle's index is that of the node before it.
+            if (lastChildRect && !isCollapsedLeaf(node.children[i - 1]) && !isCollapsedLeaf(child)) {
+                const resizeHandleIndex = i - 1;
                 const halfResizeHandleSizePx = resizeHandleSizePx / 2;
                 const resizeHandleDimensions: Dimensions = {
                     top: nodeIsRow
@@ -1074,6 +1094,20 @@ export class LayoutModel {
                     const treeState = get(this.localTreeStateAtom);
                     return treeState.magnifiedNodeId === nodeid;
                 }),
+                isCollapsed: atom((get) => {
+                    const treeState = get(this.localTreeStateAtom);
+                    const node = findNode(treeState.rootNode, nodeid);
+                    return node != null && isCollapsedLeaf(node);
+                }),
+                canCollapse: atom((get) => {
+                    const treeState = get(this.localTreeStateAtom);
+                    return this.canCollapseInTree(treeState.rootNode, nodeid);
+                }),
+                collapseAxis: atom((get) => {
+                    const treeState = get(this.localTreeStateAtom);
+                    const parent = findParent(treeState.rootNode, nodeid);
+                    return parent?.flexDirection === FlexDirection.Row ? "row" : "column";
+                }),
                 anyMagnified: atom((get) => {
                     const treeState = get(this.localTreeStateAtom);
                     return treeState.magnifiedNodeId != null;
@@ -1088,6 +1122,7 @@ export class LayoutModel {
                 disablePointerEvents: this.activeDrag,
                 onClose: () => fireAndForget(() => this.closeNode(nodeid)), // no longer used (instead we use keymodel uxCloseBlock)
                 toggleMagnify: () => this.magnifyNodeToggle(nodeid),
+                toggleCollapse: () => this.collapseNodeToggle(nodeid),
                 focusNode: () => this.focusNode(nodeid),
                 dragHandleRef: createRef(),
                 displayContainerRef: this.displayContainerRef,
@@ -1276,6 +1311,46 @@ export class LayoutModel {
         this.lastEphemeralNodeId = undefined;
 
         this.treeReducer(action, setState);
+    }
+
+    /**
+     * Whether a node can be collapsed: it must be a leaf with at least one other sibling that stays expanded.
+     */
+    private canCollapseInTree(rootNode: LayoutNode, nodeId: string): boolean {
+        const node = findNode(rootNode, nodeId);
+        if (node == null || node.children?.length) {
+            return false;
+        }
+        const parent = findParent(rootNode, nodeId);
+        if (parent == null) {
+            return false;
+        }
+        return parent.children.some((child) => child.id !== nodeId && !isCollapsedLeaf(child));
+    }
+
+    /**
+     * Toggle the collapsed state of a given leaf. Collapsing is refused when it would leave no expanded sibling.
+     * @param nodeId The id of the node to collapse or expand.
+     * @returns Whether the state changed.
+     */
+    collapseNodeToggle(nodeId: string, setState = true): boolean {
+        const node = findNode(this.treeState.rootNode, nodeId);
+        if (node == null) {
+            return false;
+        }
+        const expanding = isCollapsedLeaf(node);
+        if (!expanding && !this.canCollapseInTree(this.treeState.rootNode, nodeId)) {
+            return false;
+        }
+        const action: LayoutTreeCollapseNodeToggleAction = {
+            type: LayoutTreeActionType.CollapseNodeToggle,
+            nodeId: nodeId,
+        };
+        this.treeReducer(action, setState);
+        if (expanding) {
+            FocusManager.getInstance().requestNodeFocus();
+        }
+        return true;
     }
 
     /**

@@ -16,6 +16,7 @@ import {
     DropDirection,
     FlexDirection,
     LayoutTreeActionType,
+    LayoutTreeCollapseNodeToggleAction,
     LayoutTreeComputeMoveNodeAction,
     LayoutTreeDeleteNodeAction,
     LayoutTreeFocusNodeAction,
@@ -414,6 +415,19 @@ export function magnifyNodeToggle(layoutState: LayoutTreeState, action: LayoutTr
         layoutState.magnifiedNodeId = action.nodeId;
         layoutState.focusedNodeId = action.nodeId;
     }
+}
+
+export function collapseNodeToggle(layoutState: LayoutTreeState, action: LayoutTreeCollapseNodeToggleAction) {
+    if (!action.nodeId) {
+        console.error("invalid collapseNodeToggle operation. nodeId must be defined.");
+        return;
+    }
+    const node = findNode(layoutState.rootNode, action.nodeId);
+    if (node == null || node.children?.length) {
+        console.warn(`cannot toggle collapse of node ${action.nodeId} because it is not a leaf.`);
+        return;
+    }
+    node.collapsed = node.collapsed ? undefined : true;
 }
 
 export function clearTree(layoutState: LayoutTreeState) {

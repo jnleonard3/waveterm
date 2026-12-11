@@ -96,6 +96,7 @@ const BlockFull = memo(({ nodeModel, viewModel }: FullBlockProps) => {
     const disablePointerEvents = useAtomValue(nodeModel.disablePointerEvents);
     const isResizing = useAtomValue(nodeModel.isResizing);
     const isMagnified = useAtomValue(nodeModel.isMagnified);
+    const isCollapsed = useAtomValue(nodeModel.isCollapsed);
     const anyMagnified = useAtomValue(nodeModel.anyMagnified);
     const modalOpen = useAtomValue(waveEnv.atoms.modalOpen);
     const focusFollowsCursorMode = useAtomValue(waveEnv.getSettingsKeyAtom("app:focusfollowscursor")) ?? "off";
@@ -147,16 +148,55 @@ const BlockFull = memo(({ nodeModel, viewModel }: FullBlockProps) => {
         }
     }, [blockRef, contentRef]);
 
+    // While collapsed the content stays mounted at its last expanded pixel size, so views (terminals especially) never see a resize.
+    const contentFrozen = isCollapsed && !isMagnified;
+    const contentFrozenRef = useRef(contentFrozen);
+    contentFrozenRef.current = contentFrozen;
+    const lastContentSizeRef = useRef<{ width: number; height: number }>(null);
+    useEffect(() => {
+        const contentElem = contentRef.current;
+        if (contentElem == null) {
+            return;
+        }
+        const measure = () => {
+            if (contentFrozenRef.current || contentElem.offsetWidth === 0 || contentElem.offsetHeight === 0) {
+                return;
+            }
+            lastContentSizeRef.current = { width: contentElem.offsetWidth, height: contentElem.offsetHeight };
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(contentElem);
+        return () => observer.disconnect();
+    }, []);
+
     const blockContentStyle = useMemo<React.CSSProperties>(() => {
         const retVal: React.CSSProperties = {
             pointerEvents: disablePointerEvents ? "none" : undefined,
         };
+        if (contentFrozen) {
+            // Restored already-collapsed layouts have no measured size; fall back to the layout container so the view never fits to the strip.
+            const containerRect = nodeModel.displayContainerRef?.current?.getBoundingClientRect();
+            const size = lastContentSizeRef.current ?? {
+                width: Math.max(0, (containerRect?.width ?? 800) - (blockContentOffset?.width ?? 0)),
+                height: Math.max(0, (containerRect?.height ?? 600) - (blockContentOffset?.height ?? 0)),
+            };
+            return {
+                position: "absolute",
+                top: 0,
+                left: 0,
+                width: `${size.width}px`,
+                height: `${size.height}px`,
+                visibility: "hidden",
+                pointerEvents: "none",
+            };
+        }
         if (innerRect?.width && innerRect.height && blockContentOffset) {
             retVal.width = `calc(${innerRect?.width} - ${blockContentOffset.width}px)`;
             retVal.height = `calc(${innerRect?.height} - ${blockContentOffset.height}px)`;
         }
         return retVal;
-    }, [innerRect, disablePointerEvents, blockContentOffset]);
+    }, [innerRect, disablePointerEvents, blockContentOffset, contentFrozen]);
 
     const viewElem = useMemo(
         () => getViewElem(nodeModel.blockId, blockRef, contentRef, blockView, viewModel),

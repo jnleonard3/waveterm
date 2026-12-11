@@ -559,6 +559,14 @@ function registerGlobalKeys() {
         }
         return true;
     });
+    globalKeyMap.set("Cmd:Shift:m", () => {
+        const layoutModel = getLayoutModelForStaticTab();
+        const focusedNode = globalStore.get(layoutModel.focusedNode);
+        if (focusedNode != null) {
+            layoutModel.collapseNodeToggle(focusedNode.id);
+        }
+        return true;
+    });
     globalKeyMap.set("Ctrl:Shift:ArrowUp", () => {
         const disableCtrlShiftArrows = globalStore.get(getSettingsKeyAtom("app:disablectrlshiftarrows"));
         if (disableCtrlShiftArrows) {

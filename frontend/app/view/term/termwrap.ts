@@ -567,6 +567,11 @@ export class TermWrap {
     }
 
     handleResize() {
+        // A container that is not rendered would fit to a degenerate size and resize the shell.
+        const termElem = this.terminal.element;
+        if (termElem != null && (termElem.clientWidth === 0 || termElem.clientHeight === 0)) {
+            return;
+        }
         const oldRows = this.terminal.rows;
         const oldCols = this.terminal.cols;
         this.fitAddon.fit();
