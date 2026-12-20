@@ -98,7 +98,9 @@ const HeaderTextElems = React.memo(({ viewModel, blockId, preview, error }: Head
     const frameTextAtom = waveEnv.getBlockMetaKeyAtom(blockId, "frame:text");
     const frameText = jotai.useAtomValue(frameTextAtom);
     let headerTextUnion = util.useAtomValueSafe(viewModel?.viewText);
-    headerTextUnion = frameText ?? headerTextUnion;
+    if (!viewModel?.viewTextHandlesFrameText) {
+        headerTextUnion = frameText ?? headerTextUnion;
+    }
 
     const headerTextElems: React.ReactElement[] = [];
     if (typeof headerTextUnion === "string") {
@@ -348,4 +350,4 @@ const BlockFrame_Header = ({
     );
 };
 
-export { BlockFrame_Header };
+export { BlockFrame_Header, HeaderTextElems };

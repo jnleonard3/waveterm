@@ -11,6 +11,13 @@ import { colord } from "colord";
 
 export type GenClipboardItem = { text?: string; image?: Blob };
 
+export function getTermHeaderText(frameText: string | null | undefined, cmdText: string | null | undefined): string {
+    if (frameText != null) {
+        return frameText;
+    }
+    return cmdText ?? "";
+}
+
 export function trimTerminalSelection(text: string): string {
     return text
         .split("\n")

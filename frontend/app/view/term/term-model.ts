@@ -36,11 +36,11 @@ import {
 import * as services from "@/store/services";
 import * as keyutil from "@/util/keyutil";
 import { isMacOS, isWindows } from "@/util/platformutil";
-import { boundNumber, fireAndForget, stringToBase64 } from "@/util/util";
+import { boundNumber, fireAndForget, isBlank, stringToBase64 } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
 import { getBlockingCommand } from "./shellblocking";
-import { computeTheme, DefaultTermTheme, isLikelyOnSameHost, trimTerminalSelection } from "./termutil";
+import { computeTheme, DefaultTermTheme, getTermHeaderText, isLikelyOnSameHost, trimTerminalSelection } from "./termutil";
 import { TermWrap, WebGLSupported } from "./termwrap";
 
 export class TermViewModel implements ViewModel {
@@ -55,6 +55,7 @@ export class TermViewModel implements ViewModel {
     viewIcon: jotai.Atom<IconButtonDecl>;
     viewName: jotai.Atom<string>;
     viewText: jotai.Atom<HeaderElem[]>;
+    viewTextHandlesFrameText = true;
     blockBg: jotai.Atom<MetaType>;
     manageConnection: jotai.Atom<boolean>;
     filterOutNowsh?: jotai.Atom<boolean>;
@@ -127,8 +128,9 @@ export class TermViewModel implements ViewModel {
         });
         this.viewText = jotai.atom((get) => {
             const termMode = get(this.termMode);
+            const frameText = get(this.blockAtom)?.meta?.["frame:text"];
             if (termMode == "vdom") {
-                return [
+                const vdomElems: HeaderElem[] = [
                     {
                         elemtype: "iconbutton",
                         icon: "square-terminal",
@@ -138,6 +140,10 @@ export class TermViewModel implements ViewModel {
                         },
                     },
                 ];
+                if (!isBlank(frameText)) {
+                    vdomElems.push({ elemtype: "text", text: frameText, noGrow: true });
+                }
+                return vdomElems;
             }
             const vdomBlockId = get(this.vdomBlockId);
             const rtn: HeaderElem[] = [];
@@ -159,11 +165,14 @@ export class TermViewModel implements ViewModel {
                 if (cmdArgs != null && Array.isArray(cmdArgs) && cmdArgs.length > 0) {
                     cmdText += " " + cmdArgs.join(" ");
                 }
-                rtn.push({
-                    elemtype: "text",
-                    text: cmdText,
-                    noGrow: true,
-                });
+                const headerText = getTermHeaderText(frameText, cmdText);
+                if (frameText == null || !isBlank(headerText)) {
+                    rtn.push({
+                        elemtype: "text",
+                        text: headerText,
+                        noGrow: true,
+                    });
+                }
                 const isRestarting = get(this.isRestarting);
                 if (isRestarting) {
                     rtn.push({
@@ -196,6 +205,9 @@ export class TermViewModel implements ViewModel {
                         }
                     }
                 }
+            }
+            if (!isCmd && !isBlank(frameText)) {
+                rtn.push({ elemtype: "text", text: frameText, noGrow: true });
             }
             const isMI = get(this.tabModel.isTermMultiInput);
             if (isMI && this.isBasicTerm(get)) {

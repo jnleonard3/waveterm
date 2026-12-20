@@ -327,6 +327,9 @@ declare global {
         // Optional header text or elements for the view.
         viewText?: jotai.Atom<string | HeaderElem[]>;
 
+        // When true, viewText already applies the "frame:text" block meta, so the header does not replace it.
+        viewTextHandlesFrameText?: boolean;
+
         termDurableStatus?: jotai.Atom<BlockJobStatusData | null>;
         termConfigedDurable?: jotai.Atom<null | boolean>;
 
