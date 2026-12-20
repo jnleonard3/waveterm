@@ -713,7 +713,7 @@ function registerGlobalKeys() {
     function activateSearch(event: WaveKeyboardEvent): boolean {
         const bcm = getBlockComponentModel(getFocusedBlockInStaticTab());
         // Ctrl+f is reserved in most shells
-        if (event.control && bcm.viewModel.viewType == "term") {
+        if (event.control && !event.shift && bcm.viewModel.viewType == "term") {
             return false;
         }
         if (bcm.viewModel.searchAtoms) {
@@ -739,6 +739,9 @@ function registerGlobalKeys() {
         return false;
     }
     globalKeyMap.set("Cmd:f", activateSearch);
+    if (!isMacOS()) {
+        globalKeyMap.set("Ctrl:Shift:f", activateSearch);
+    }
     globalKeyMap.set("Escape", () => {
         if (modalsModel.hasOpenModals()) {
             modalsModel.popModal();
@@ -754,7 +757,8 @@ function registerGlobalKeys() {
         WorkspaceLayoutModel.getInstance().setAIPanelVisible(!currentVisible);
         return true;
     });
-    const allKeys = Array.from(globalKeyMap.keys());
+    // Ctrl:Shift:f stays with web pages, which commonly use it for their own search
+    const allKeys = Array.from(globalKeyMap.keys()).filter((key) => key != "Ctrl:Shift:f");
     // special case keys, handled by web view
     allKeys.push("Cmd:l", "Cmd:r", "Cmd:ArrowRight", "Cmd:ArrowLeft", "Cmd:o");
     getApi().registerGlobalWebviewKeys(allKeys, isMacOS() ? [] : WebWidgetBrowserKeys);
