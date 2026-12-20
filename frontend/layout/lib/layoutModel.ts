@@ -66,7 +66,13 @@ import {
     ResizeHandleProps,
     TileLayoutContents,
 } from "./types";
-import { computeChildRects, getCenter, navigateDirectionToOffset, setTransform } from "./utils";
+import {
+    computeChildRects,
+    getCenter,
+    isBlockReferencedByPendingAction,
+    navigateDirectionToOffset,
+    setTransform,
+} from "./utils";
 
 interface ResizeContext {
     handleId: string;
@@ -436,13 +442,50 @@ export class LayoutModel {
         });
 
         for (const blockId of tab.blockids || []) {
-            if (!layoutBlockIds.has(blockId)) {
-                console.log("Cleaning up orphaned block:", blockId);
-                if (this.onNodeDelete) {
-                    await this.onNodeDelete({ blockId });
-                }
+            if (layoutBlockIds.has(blockId)) {
+                continue;
+            }
+            if (!(await this.isConfirmedOrphan(tab, blockId))) {
+                continue;
+            }
+            console.log("Cleaning up orphaned block:", blockId);
+            if (this.onNodeDelete) {
+                await this.onNodeDelete({ blockId });
             }
         }
+    }
+
+    /**
+     * Deleting an orphan kills its controller, so the cached view of the tab and layout is not trusted here.
+     * A block that was just moved into this tab is listed in the tab before its layout node exists, and a block that
+     * was just moved out can still be listed in a stale copy of the tab. Both look like orphans until re-read.
+     */
+    private async isConfirmedOrphan(tab: Tab, blockId: string): Promise<boolean> {
+        const layoutState = this.getter(this.waveObjectAtom);
+        if (isBlockReferencedByPendingAction(layoutState?.pendingbackendactions, blockId)) {
+            return false;
+        }
+        const [block, freshLayoutState] = await Promise.all([
+            WOS.reloadWaveObject<Block>(WOS.makeORef("block", blockId)),
+            WOS.reloadWaveObject<LayoutState>(WOS.makeORef("layout", tab.layoutstate)),
+        ]);
+        if (block == null || block.parentoref !== WOS.makeORef("tab", tab.oid)) {
+            return false;
+        }
+        if (isBlockReferencedByPendingAction(freshLayoutState?.pendingbackendactions, blockId)) {
+            return false;
+        }
+        return !this.hasNodeForBlock(blockId);
+    }
+
+    private hasNodeForBlock(blockId: string): boolean {
+        let found = false;
+        walkNodes(this.treeState.rootNode, (node) => {
+            if (node.data?.blockId === blockId) {
+                found = true;
+            }
+        });
+        return found;
     }
 
     private async handleBackendAction(action: LayoutActionData) {
@@ -578,6 +621,10 @@ export class LayoutModel {
             }
             case "cleanuporphaned": {
                 await this.cleanupOrphanedBlocks();
+                break;
+            }
+            case "detach": {
+                this.detachBlock(action.blockid);
                 break;
             }
             default:
@@ -1354,10 +1401,11 @@ export class LayoutModel {
     }
 
     /**
-     * Close a given node and update the tree state.
-     * @param nodeId The id of the node that is being closed.
+     * Remove a node from the layout and update the tree state, without telling the owner of the node's block.
+     * @param nodeId The id of the node to remove.
+     * @returns The removed node's data, or undefined if the node could not be found.
      */
-    async closeNode(nodeId: string) {
+    private removeNodeFromLayout(nodeId: string): { data: TabLayoutData } | undefined {
         const nodeToDelete = findNode(this.treeState.rootNode, nodeId);
         if (!nodeToDelete) {
             // TODO: clean up the ephemeral node handling
@@ -1369,11 +1417,10 @@ export class LayoutModel {
                 this.updateTree(false);
                 this.setter(this.localTreeStateAtom, { ...this.treeState });
                 this.persistToBackend();
-                await this.onNodeDelete?.(ephemeralNode.data);
-                return;
+                return { data: ephemeralNode.data };
             }
             console.error("unable to close node, cannot find it in tree", nodeId);
-            return;
+            return undefined;
         }
         if (nodeId === this.magnifiedNodeId) {
             this.magnifyNodeToggle(nodeId);
@@ -1383,7 +1430,43 @@ export class LayoutModel {
             nodeId: nodeId,
         };
         this.treeReducer(deleteAction);
-        await this.onNodeDelete?.(nodeToDelete.data);
+        return { data: nodeToDelete.data };
+    }
+
+    /**
+     * Close a given node and update the tree state.
+     * @param nodeId The id of the node that is being closed.
+     */
+    async closeNode(nodeId: string) {
+        const removed = this.removeNodeFromLayout(nodeId);
+        if (!removed) {
+            return;
+        }
+        await this.onNodeDelete?.(removed.data);
+    }
+
+    /**
+     * Remove the node showing a block without deleting the block. Used when the block now belongs to another tab.
+     * @param blockId The id of the block whose node should be removed.
+     */
+    detachBlock(blockId: string) {
+        let nodeId: string = null;
+        walkNodes(this.treeState.rootNode, (node) => {
+            if (nodeId == null && node.data?.blockId === blockId) {
+                nodeId = node.id;
+            }
+        });
+        if (nodeId == null) {
+            const ephemeralNode = this.getter(this.ephemeralNode);
+            if (ephemeralNode?.data?.blockId === blockId) {
+                nodeId = ephemeralNode.id;
+            }
+        }
+        if (nodeId == null) {
+            console.warn("Cannot apply layout action detach, could not find node with blockId", blockId);
+            return;
+        }
+        this.removeNodeFromLayout(nodeId);
     }
 
     /**

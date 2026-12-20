@@ -30,7 +30,7 @@ var createBlockCmd = &cobra.Command{
 
 func init() {
 	createBlockCmd.Flags().BoolVarP(&createBlockMagnified, "magnified", "m", false, "create block in magnified mode")
-	createBlockCmd.Flags().StringVar(&createBlockTabId, "tab", "", "target tab id (defaults to WAVETERM_TABID)")
+	createBlockCmd.Flags().StringVar(&createBlockTabId, "tab", "", "target tab id (defaults to the calling block's tab)")
 	createBlockCmd.Flags().BoolVar(&createBlockJSON, "json", false, "output creation result as JSON")
 	createBlockCmd.Flags().BoolVar(&createBlockNoFocus, "no-focus", false, "create block without focusing it")
 	createBlockCmd.Flags().StringVar(&createBlockFile, "block-file", "", "JSON BlockDef file (use - for stdin)")

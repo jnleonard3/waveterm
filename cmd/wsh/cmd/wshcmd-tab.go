@@ -119,10 +119,10 @@ func init() {
 	tabCreateCmd.Flags().BoolVar(&tabCreateNoAct, "no-activate", false, "create tab without activating it")
 	tabCommand.AddCommand(tabCreateCmd)
 
-	tabRenameCmd.Flags().StringVar(&tabRenameTabId, "tab", "", "tab id (defaults to WAVETERM_TABID)")
+	tabRenameCmd.Flags().StringVar(&tabRenameTabId, "tab", "", "tab id (defaults to the calling block's tab)")
 	tabCommand.AddCommand(tabRenameCmd)
 
-	tabDescribeCmd.Flags().StringVar(&tabDescribeTabId, "tab", "", "tab id (defaults to WAVETERM_TABID)")
+	tabDescribeCmd.Flags().StringVar(&tabDescribeTabId, "tab", "", "tab id (defaults to the calling block's tab)")
 	tabDescribeCmd.Flags().BoolVar(&tabDescribeClear, "clear", false, "remove the tab description")
 	tabCommand.AddCommand(tabDescribeCmd)
 

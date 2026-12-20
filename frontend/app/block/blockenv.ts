@@ -21,6 +21,7 @@ export type BlockEnv = WaveEnvSubset<{
     atoms: {
         modalOpen: WaveEnv["atoms"]["modalOpen"];
         controlShiftDelayAtom: WaveEnv["atoms"]["controlShiftDelayAtom"];
+        workspace: WaveEnv["atoms"]["workspace"];
     };
     electron: {
         openExternal: WaveEnv["electron"]["openExternal"];
@@ -32,6 +33,7 @@ export type BlockEnv = WaveEnvSubset<{
         ConnConnectCommand: WaveEnv["rpc"]["ConnConnectCommand"];
         SetConnectionsConfigCommand: WaveEnv["rpc"]["SetConnectionsConfigCommand"];
         DismissWshFailCommand: WaveEnv["rpc"]["DismissWshFailCommand"];
+        MoveBlockCommand: WaveEnv["rpc"]["MoveBlockCommand"];
     };
     wos: WaveEnv["wos"];
     getConnStatusAtom: WaveEnv["getConnStatusAtom"];

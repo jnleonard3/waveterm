@@ -34,7 +34,7 @@ var (
 
 func init() {
 	rootCmd.AddCommand(tabIndicatorCmd)
-	tabIndicatorCmd.Flags().StringVar(&tabIndicatorTabId, "tabid", "", "tab id (defaults to WAVETERM_TABID)")
+	tabIndicatorCmd.Flags().StringVar(&tabIndicatorTabId, "tabid", "", "tab id (defaults to the calling block's tab)")
 	tabIndicatorCmd.Flags().StringVar(&tabIndicatorColor, "color", "", "indicator color")
 	tabIndicatorCmd.Flags().Float64Var(&tabIndicatorPriority, "priority", 10, "indicator priority")
 	tabIndicatorCmd.Flags().BoolVar(&tabIndicatorClear, "clear", false, "clear the indicator")
@@ -50,7 +50,7 @@ func tabIndicatorRun(cmd *cobra.Command, args []string) (rtnErr error) {
 
 	tabId := tabIndicatorTabId
 	if tabId == "" {
-		tabId = os.Getenv("WAVETERM_TABID")
+		tabId = getCurrentTabId()
 	}
 	if tabId == "" {
 		return fmt.Errorf("no tab id specified (use --tabid or set WAVETERM_TABID)")

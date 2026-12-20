@@ -40,12 +40,12 @@ var editCmd = &cobra.Command{
 
 func init() {
 	viewCmd.Flags().BoolVarP(&viewMagnified, "magnified", "m", false, "open view in magnified mode")
-	viewCmd.Flags().StringVar(&viewTabId, "tab", "", "target tab id (defaults to WAVETERM_TABID)")
+	viewCmd.Flags().StringVar(&viewTabId, "tab", "", "target tab id (defaults to the calling block's tab)")
 	viewCmd.Flags().BoolVar(&viewJSON, "json", false, "output creation result as JSON")
 	viewCmd.Flags().BoolVar(&viewNoFocus, "no-focus", false, "create block without focusing it")
 	rootCmd.AddCommand(viewCmd)
 	editCmd.Flags().BoolVarP(&viewMagnified, "magnified", "m", false, "open view in magnified mode")
-	editCmd.Flags().StringVar(&viewTabId, "tab", "", "target tab id (defaults to WAVETERM_TABID)")
+	editCmd.Flags().StringVar(&viewTabId, "tab", "", "target tab id (defaults to the calling block's tab)")
 	editCmd.Flags().BoolVar(&viewJSON, "json", false, "output creation result as JSON")
 	editCmd.Flags().BoolVar(&viewNoFocus, "no-focus", false, "create block without focusing it")
 	rootCmd.AddCommand(editCmd)

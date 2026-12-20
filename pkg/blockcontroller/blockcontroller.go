@@ -79,7 +79,28 @@ var (
 	controllerRegistry  = make(map[string]Controller)
 	registryLock        sync.RWMutex
 	blockResyncMutexMap = ds.MakeSyncMap[*sync.Mutex]()
+	movedBlocks         = make(map[string]bool)
+	movedBlocksLock     sync.Mutex
 )
+
+// MarkBlockMoved records that a block just changed tabs. The next non-forced resync for it
+// leaves a finished controller alone: the move remounts the view, and the usual
+// "done controller gets restarted on mount" step would rerun the command or drop its exit status.
+func MarkBlockMoved(blockId string) {
+	movedBlocksLock.Lock()
+	defer movedBlocksLock.Unlock()
+	movedBlocks[blockId] = true
+}
+
+// reports whether the done-controller restart should be skipped for this resync, and clears the marker.
+// A forced resync clears the marker too: it restarts the controller anyway.
+func takeMovedBlockMarker(blockId string, force bool) bool {
+	movedBlocksLock.Lock()
+	defer movedBlocksLock.Unlock()
+	moved := movedBlocks[blockId]
+	delete(movedBlocks, blockId)
+	return moved && !force
+}
 
 func getBlockResyncMutex(blockId string) *sync.Mutex {
 	return blockResyncMutexMap.GetOrCreate(blockId, func() *sync.Mutex {
@@ -157,6 +178,8 @@ func ResyncController(ctx context.Context, tabId string, blockId string, rtOpts 
 	mu.Lock()
 	defer mu.Unlock()
 
+	skipDoneRestart := takeMovedBlockMarker(blockId, force)
+
 	blockData, err := wstore.DBMustGet[*waveobj.Block](ctx, blockId)
 	if err != nil {
 		return fmt.Errorf("error getting block: %w", err)
@@ -227,7 +250,7 @@ func ResyncController(ctx context.Context, tabId string, blockId string, rtOpts 
 	}
 
 	// Destroy done controllers before restarting
-	if existing != nil {
+	if existing != nil && !skipDoneRestart {
 		status := existing.GetRuntimeStatus()
 		if status.ShellProcStatus == Status_Done {
 			log.Printf("destroying blockcontroller %s with done status before restart\n", blockId)
@@ -293,6 +316,7 @@ func GetBlockControllerRuntimeStatus(blockId string) *BlockControllerRuntimeStat
 }
 
 func DestroyBlockController(blockId string) {
+	takeMovedBlockMarker(blockId, true)
 	controller := getController(blockId)
 	if controller == nil {
 		return

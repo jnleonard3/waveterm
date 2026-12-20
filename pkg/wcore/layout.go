@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 	"github.com/wavetermdev/waveterm/pkg/wstore"
 )
@@ -23,6 +24,7 @@ const (
 	LayoutActionDataType_SplitHorizontal = "splithorizontal"
 	LayoutActionDataType_SplitVertical   = "splitvertical"
 	LayoutActionDataType_CleanupOrphaned = "cleanuporphaned"
+	LayoutActionDataType_Detach          = "detach"
 )
 
 type PortableLayout []struct {
@@ -80,9 +82,29 @@ func GetLayoutIdForTab(ctx context.Context, tabId string) (string, error) {
 }
 
 func QueueLayoutAction(ctx context.Context, layoutStateId string, actions ...waveobj.LayoutActionData) error {
+	return queueLayoutActionDroppingTypes(ctx, layoutStateId, nil, actions...)
+}
+
+// Removes the still-pending actions of the given types before appending the new ones.
+// A pending "cleanuporphaned" queued ahead of an insert would run before the insert lands
+// and delete the inserted block, because the block is already listed in the tab by then.
+func queueLayoutActionDroppingTypes(ctx context.Context, layoutStateId string, dropTypes []string, actions ...waveobj.LayoutActionData) error {
 	layoutStateObj, err := wstore.DBGet[*waveobj.LayoutState](ctx, layoutStateId)
 	if err != nil {
 		return fmt.Errorf("unable to get layout state for given id %s: %w", layoutStateId, err)
+	}
+	if layoutStateObj == nil {
+		return fmt.Errorf("layout state not found: %q", layoutStateId)
+	}
+	if len(dropTypes) > 0 && layoutStateObj.PendingBackendActions != nil {
+		kept := make([]waveobj.LayoutActionData, 0, len(*layoutStateObj.PendingBackendActions))
+		for _, pending := range *layoutStateObj.PendingBackendActions {
+			if utilfn.FindStringInSlice(dropTypes, pending.ActionType) != -1 {
+				continue
+			}
+			kept = append(kept, pending)
+		}
+		layoutStateObj.PendingBackendActions = &kept
 	}
 
 	for i := range actions {

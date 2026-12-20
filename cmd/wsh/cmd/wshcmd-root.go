@@ -224,8 +224,29 @@ func resolveSimpleId(id string) (*waveobj.ORef, error) {
 	return &oref, nil
 }
 
-func getTabIdFromEnv() string {
-	return os.Getenv("WAVETERM_TABID")
+// WAVETERM_TABID is fixed when a shell starts, so it names the wrong tab once the block has been moved to
+// another one. The calling block's current tab is asked from the server, and the variable is only the fallback.
+var lookupTabIdForBlock = func(blockId string) (string, error) {
+	info, err := wshclient.BlockInfoCommand(RpcClient, blockId, &wshrpc.RpcOpts{Timeout: 2000})
+	if err != nil {
+		return "", err
+	}
+	return info.TabId, nil
+}
+
+func getCurrentTabId() string {
+	return resolveCurrentTabId(RpcClient != nil, os.Getenv("WAVETERM_BLOCKID"), os.Getenv("WAVETERM_TABID"))
+}
+
+func resolveCurrentTabId(haveRpcClient bool, blockId string, envTabId string) string {
+	if !haveRpcClient || blockId == "" {
+		return envTabId
+	}
+	tabId, err := lookupTabIdForBlock(blockId)
+	if err != nil || tabId == "" {
+		return envTabId
+	}
+	return tabId
 }
 
 // this will send wsh activity to the client running on *your* local machine (it does not contact any wave cloud infrastructure)

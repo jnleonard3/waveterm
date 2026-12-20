@@ -527,6 +527,13 @@ declare global {
         message: string;
     };
 
+    // wshrpc.CommandMoveBlockData
+    type CommandMoveBlockData = {
+        blockid: string;
+        tabid: string;
+        focus?: boolean;
+    };
+
     // wshrpc.CommandProcessIdData
     type CommandProcessIdData = {
         id: string;

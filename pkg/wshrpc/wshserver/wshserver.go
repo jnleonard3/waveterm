@@ -619,6 +619,27 @@ func (ws *WshServer) DeleteBlockCommand(ctx context.Context, data wshrpc.Command
 	return nil
 }
 
+func (ws *WshServer) MoveBlockCommand(ctx context.Context, data wshrpc.CommandMoveBlockData) error {
+	if data.BlockId == "" {
+		return fmt.Errorf("blockid is required")
+	}
+	if data.TabId == "" {
+		return fmt.Errorf("tabid is required")
+	}
+	ctx = waveobj.ContextWithUpdates(ctx)
+	result, err := wcore.MoveBlockToTab(ctx, data.BlockId, data.TabId, data.Focus)
+	if err != nil {
+		return fmt.Errorf("error moving block: %w", err)
+	}
+	// the destination view's first non-forced resync must not restart a finished controller
+	blockcontroller.MarkBlockMoved(data.BlockId)
+	wps.Broker.SendUpdateEvents(result.Updates)
+	if result.NewActiveTabId != "" {
+		wcore.SendActiveTabUpdate(ctx, result.WorkspaceId, result.NewActiveTabId)
+	}
+	return nil
+}
+
 func (ws *WshServer) WaitForRouteCommand(ctx context.Context, data wshrpc.CommandWaitForRouteData) (bool, error) {
 	waitCtx, cancelFn := context.WithTimeout(ctx, time.Duration(data.WaitMs)*time.Millisecond)
 	defer cancelFn()

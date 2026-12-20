@@ -263,3 +263,163 @@ func sendBlockCloseEvent(blockId string) {
 	}
 	wps.Broker.Publish(waveEvent)
 }
+
+type MoveBlockResult struct {
+	WorkspaceId   string
+	SourceTabId   string
+	DestTabId     string
+	SourceRemoved bool
+	// set when the workspace's active tab changed, so the caller can tell electron
+	NewActiveTabId string
+	// ordered for publishing, see orderMoveBlockUpdates
+	Updates waveobj.UpdatesRtnType
+}
+
+// MoveBlockToTab re-parents a top-level block into another tab of the same workspace without touching
+// its controller or publishing a block close event. ParentORef, both BlockIds lists and both layout
+// states change in one transaction. The source tab is removed if the block was its last one.
+func MoveBlockToTab(ctx context.Context, blockId string, destTabId string, activateDest bool) (*MoveBlockResult, error) {
+	if blockId == "" {
+		return nil, fmt.Errorf("blockid is required")
+	}
+	if destTabId == "" {
+		return nil, fmt.Errorf("tabid is required")
+	}
+	ctx = waveobj.ContextWithUpdates(ctx)
+	result, err := wstore.WithTxRtn(ctx, func(tx *wstore.TxWrap) (*MoveBlockResult, error) {
+		return moveBlockToTabTx(tx.Context(), blockId, destTabId, activateDest)
+	})
+	if err != nil {
+		return nil, err
+	}
+	result.Updates = orderMoveBlockUpdates(ctx, blockId, result)
+	return result, nil
+}
+
+func moveBlockToTabTx(ctx context.Context, blockId string, destTabId string, activateDest bool) (*MoveBlockResult, error) {
+	block, _ := wstore.DBGet[*waveobj.Block](ctx, blockId)
+	if block == nil {
+		return nil, fmt.Errorf("block not found: %q", blockId)
+	}
+	parentORef := waveobj.ParseORefNoErr(block.ParentORef)
+	if parentORef == nil || parentORef.OType != waveobj.OType_Tab {
+		return nil, fmt.Errorf("block %s is a sub-block and cannot be moved to another tab", blockId)
+	}
+	srcTabId := parentORef.OID
+	if srcTabId == destTabId {
+		return nil, fmt.Errorf("block is already in tab %s", destTabId)
+	}
+	srcTab, _ := wstore.DBGet[*waveobj.Tab](ctx, srcTabId)
+	if srcTab == nil {
+		return nil, fmt.Errorf("source tab not found: %q", srcTabId)
+	}
+	destTab, _ := wstore.DBGet[*waveobj.Tab](ctx, destTabId)
+	if destTab == nil {
+		return nil, fmt.Errorf("tab not found: %q", destTabId)
+	}
+	srcWorkspaceId, err := wstore.DBFindWorkspaceForTabId(ctx, srcTabId)
+	if err != nil {
+		return nil, fmt.Errorf("error finding workspace for source tab: %w", err)
+	}
+	destWorkspaceId, err := wstore.DBFindWorkspaceForTabId(ctx, destTabId)
+	if err != nil {
+		return nil, fmt.Errorf("error finding workspace for tab: %w", err)
+	}
+	if srcWorkspaceId == "" || srcWorkspaceId != destWorkspaceId {
+		return nil, fmt.Errorf("tab %s is not in the same workspace as the block", destTabId)
+	}
+
+	block.ParentORef = waveobj.MakeORef(waveobj.OType_Tab, destTabId).String()
+	if err := wstore.DBUpdate(ctx, block); err != nil {
+		return nil, fmt.Errorf("error updating block: %w", err)
+	}
+	srcBlockIds := make([]string, 0, len(srcTab.BlockIds))
+	for _, id := range srcTab.BlockIds {
+		if id != blockId {
+			srcBlockIds = append(srcBlockIds, id)
+		}
+	}
+	srcTab.BlockIds = srcBlockIds
+	if err := wstore.DBUpdate(ctx, srcTab); err != nil {
+		return nil, fmt.Errorf("error updating source tab: %w", err)
+	}
+	if utilfn.FindStringInSlice(destTab.BlockIds, blockId) == -1 {
+		destTab.BlockIds = append(destTab.BlockIds, blockId)
+	}
+	if err := wstore.DBUpdate(ctx, destTab); err != nil {
+		return nil, fmt.Errorf("error updating tab: %w", err)
+	}
+
+	err = queueLayoutActionDroppingTypes(ctx, destTab.LayoutState, []string{LayoutActionDataType_CleanupOrphaned}, waveobj.LayoutActionData{
+		ActionType: LayoutActionDataType_Insert,
+		BlockId:    blockId,
+		Focused:    true,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("error queuing layout action for tab: %w", err)
+	}
+
+	result := &MoveBlockResult{
+		WorkspaceId:   srcWorkspaceId,
+		SourceTabId:   srcTabId,
+		DestTabId:     destTabId,
+		SourceRemoved: len(srcTab.BlockIds) == 0,
+	}
+	if !result.SourceRemoved {
+		err = QueueLayoutAction(ctx, srcTab.LayoutState, waveobj.LayoutActionData{
+			ActionType: LayoutActionDataType_Detach,
+			BlockId:    blockId,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("error queuing layout action for source tab: %w", err)
+		}
+	}
+	if activateDest || result.SourceRemoved {
+		if err := SetActiveTab(ctx, srcWorkspaceId, destTabId); err != nil {
+			return nil, fmt.Errorf("error activating tab: %w", err)
+		}
+		result.NewActiveTabId = destTabId
+	}
+	if result.SourceRemoved {
+		// the block has already left the source tab, so DeleteTab has no block to delete.
+		// not recursive: the destination tab keeps the workspace and window alive.
+		if _, err := DeleteTab(ctx, srcWorkspaceId, srcTabId, false); err != nil {
+			return nil, fmt.Errorf("error removing emptied tab: %w", err)
+		}
+	}
+	return result, nil
+}
+
+// The order is what keeps a frontend that already has these objects loaded from deleting the block:
+//   - the block first, so its parent is already the new tab when anything else looks at it
+//   - the destination layout (holding the insert) before the destination tab (listing the block),
+//     otherwise a "cleanuporphaned" there would see a listed block with no layout node
+//   - the source tab (block removed) before the source layout (holding the detach),
+//     otherwise a "cleanuporphaned" there would still see the block listed after the detach removed its node
+func orderMoveBlockUpdates(ctx context.Context, blockId string, result *MoveBlockResult) waveobj.UpdatesRtnType {
+	destTab, _ := wstore.DBGet[*waveobj.Tab](ctx, result.DestTabId)
+	orefs := []waveobj.ORef{waveobj.MakeORef(waveobj.OType_Block, blockId)}
+	if destTab != nil {
+		orefs = append(orefs, waveobj.MakeORef(waveobj.OType_LayoutState, destTab.LayoutState))
+	}
+	orefs = append(orefs,
+		waveobj.MakeORef(waveobj.OType_Tab, result.DestTabId),
+		waveobj.MakeORef(waveobj.OType_Workspace, result.WorkspaceId),
+		waveobj.MakeORef(waveobj.OType_Tab, result.SourceTabId),
+	)
+	all := waveobj.ContextGetUpdates(ctx)
+	rtn := make(waveobj.UpdatesRtnType, 0, len(all))
+	seen := make(map[waveobj.ORef]bool)
+	for _, oref := range orefs {
+		if update, ok := all[oref]; ok {
+			rtn = append(rtn, update)
+			seen[oref] = true
+		}
+	}
+	for oref, update := range all {
+		if !seen[oref] {
+			rtn = append(rtn, update)
+		}
+	}
+	return rtn
+}

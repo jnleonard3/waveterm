@@ -34,7 +34,7 @@ a codeedit block which you can use to quickly edit the file using Wave's embedde
 Flags:
 
 - `-m, --magnified` - open in magnified mode
-- `--tab <tabid>` - create in the specified tab (defaults to `WAVETERM_TABID`)
+- `--tab <tabid>` - create in the specified tab (defaults to the calling block's current tab, falling back to `WAVETERM_TABID`)
 - `--json` - print a lowercase JSON creation result
 - `--no-focus` - create without focusing the new block
 
@@ -55,7 +55,7 @@ For `$EDITOR` integration (e.g. with `git commit`), see [`wsh editor`](#editor) 
 Flags:
 
 - `-m, --magnified` - open in magnified mode
-- `--tab <tabid>` - create in the specified tab (defaults to `WAVETERM_TABID`)
+- `--tab <tabid>` - create in the specified tab (defaults to the calling block's current tab, falling back to `WAVETERM_TABID`)
 - `--json` - print a lowercase JSON creation result
 - `--no-focus` - create without focusing the new block
 
@@ -84,7 +84,7 @@ When `--json` is set, Wave prints the creation JSON immediately after the block 
 Flags:
 
 - `-m, --magnified` - open in magnified mode
-- `--tab <tabid>` - create in the specified tab (defaults to `WAVETERM_TABID`)
+- `--tab <tabid>` - create in the specified tab (defaults to the calling block's current tab, falling back to `WAVETERM_TABID`)
 - `--json` - print creation JSON before waiting
 - `--no-focus` - create without focusing the new block
 
@@ -386,7 +386,7 @@ Flags:
 - `-p, --paused` - create block in paused state
 - `-a, --append` - append output on command restart instead of clearing
 - `--cwd string` - set working directory for command
-- `--tab <tabid>` - create in the specified tab (defaults to `WAVETERM_TABID`)
+- `--tab <tabid>` - create in the specified tab (defaults to the calling block's current tab, falling back to `WAVETERM_TABID`)
 - `--json` - print a lowercase JSON creation result (`workspaceid`, `tabid`, `blockid`)
 - `--no-focus` - create without focusing the new block
 
@@ -446,10 +446,43 @@ The JSON form is a single `waveobj.BlockDef` object (lowercase fields). Example:
 Flags:
 
 - `-m, --magnified` - create in magnified mode
-- `--tab <tabid>` - create in the specified tab (defaults to `WAVETERM_TABID`)
+- `--tab <tabid>` - create in the specified tab (defaults to the calling block's current tab, falling back to `WAVETERM_TABID`)
 - `--json` - print a lowercase JSON creation result
 - `--no-focus` - create without focusing the new block
 - `--block-file <file>` - JSON BlockDef path, or `-` for stdin
+
+---
+
+## moveblock
+
+Move a block to another tab in the same workspace.
+
+```sh
+wsh moveblock [block-ref] --tab <tabid> [--focus]
+```
+
+The block keeps running while it moves: a terminal's shell, running program and scrollback carry on, and a finished command keeps its exit status. The block arrives expanded, at the default insert position, and focused within the destination tab. Without a `block-ref` the calling block is moved. If the move leaves the source tab empty, that tab is closed and the destination becomes the active tab; otherwise the active tab does not change unless you pass `--focus`.
+
+Moving a block to the tab it is already in, to a tab in another workspace, or moving a sub-block is rejected, and nothing changes.
+
+Flags:
+
+- `--tab <tabid>` - the destination tab (required)
+- `--focus` - activate the destination tab
+
+Examples:
+
+```sh
+# Move this block to another tab
+wsh moveblock --tab 5e8b2c1a-1111-2222-3333-444455556666
+
+# Move block 2 and switch to the destination tab
+wsh moveblock 2 --tab 5e8b2c1a-1111-2222-3333-444455556666 --focus
+```
+
+:::note
+`WAVETERM_TABID` is set when a shell starts and cannot be changed afterward, so a program running in a moved terminal that reads it directly still sees the old tab. `wsh` commands that default to the current tab look up the calling block's current tab instead.
+:::
 
 ---
 
@@ -487,7 +520,7 @@ wsh tab list [--workspace ID] [--json]
 wsh tab move <tabid> --index <n>
 ```
 
-`wsh tab describe` sets a plain-text description that appears below the tab name in the hover popover. `--tab` defaults to `WAVETERM_TABID`. Pass `-` as TEXT to read the description from stdin (multi-line is preserved). `--clear` or an empty string removes it. The description is stored in the `tab:description` meta key (so `wsh setmeta -b tab tab:description=...` also works), and `wsh tab list --json` includes it as `description`.
+`wsh tab describe` sets a plain-text description that appears below the tab name in the hover popover. `--tab` defaults to the calling block's current tab, falling back to `WAVETERM_TABID`. Pass `-` as TEXT to read the description from stdin (multi-line is preserved). `--clear` or an empty string removes it. The description is stored in the `tab:description` meta key (so `wsh setmeta -b tab tab:description=...` also works), and `wsh tab list --json` includes it as `description`.
 
 `--no-activate` creates a tab without activating it. Deeper OS/window focus behavior is unchanged and may still move window focus when activation occurs.
 
@@ -548,7 +581,7 @@ Flags:
 
 - `-m, --magnified` - open the web block in magnified mode
 - `-r, --replace <blockid>` - replace an existing block instead of creating a new one
-- `--tab <tabid>` - create in the specified tab (defaults to `WAVETERM_TABID`)
+- `--tab <tabid>` - create in the specified tab (defaults to the calling block's current tab, falling back to `WAVETERM_TABID`)
 - `--json` - print a lowercase JSON creation result
 - `--no-focus` - create without focusing the new block
 

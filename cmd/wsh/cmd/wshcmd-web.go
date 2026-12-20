@@ -47,7 +47,7 @@ var webOpenNoFocus bool
 func init() {
 	webOpenCmd.Flags().BoolVarP(&webOpenMagnified, "magnified", "m", false, "open view in magnified mode")
 	webOpenCmd.Flags().StringVarP(&webOpenReplaceBlock, "replace", "r", "", "replace block")
-	webOpenCmd.Flags().StringVar(&webOpenTabId, "tab", "", "target tab id (defaults to WAVETERM_TABID)")
+	webOpenCmd.Flags().StringVar(&webOpenTabId, "tab", "", "target tab id (defaults to the calling block's tab)")
 	webOpenCmd.Flags().BoolVar(&webOpenJSON, "json", false, "output creation result as JSON")
 	webOpenCmd.Flags().BoolVar(&webOpenNoFocus, "no-focus", false, "create block without focusing it")
 	webCmd.AddCommand(webOpenCmd)

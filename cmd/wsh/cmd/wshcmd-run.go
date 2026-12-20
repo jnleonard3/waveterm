@@ -36,7 +36,7 @@ func init() {
 	flags.BoolP("paused", "p", false, "create block in paused state")
 	flags.String("cwd", "", "set working directory for command")
 	flags.BoolP("append", "a", false, "append output on restart instead of clearing")
-	flags.StringVar(&runTabId, "tab", "", "target tab id (defaults to WAVETERM_TABID)")
+	flags.StringVar(&runTabId, "tab", "", "target tab id (defaults to the calling block's tab)")
 	flags.BoolVar(&runJSON, "json", false, "output creation result as JSON")
 	flags.BoolVar(&runNoFocus, "no-focus", false, "create block without focusing it")
 	rootCmd.AddCommand(runCmd)

@@ -10,6 +10,7 @@ import {
 } from "@/app/block/blockutil";
 import { ConnectionButton } from "@/app/block/connectionbutton";
 import { DurableSessionFlyover } from "@/app/block/durable-session-flyover";
+import { MoveBlockToTabModel } from "@/app/block/movetotabpopover";
 import { getBlockBadgeAtom } from "@/app/store/badge";
 import {
     createBlockSplitHorizontally,
@@ -43,6 +44,7 @@ export function handleHeaderContextMenu(
     const magnified = globalStore.get(nodeModel.isMagnified);
     const collapsed = globalStore.get(nodeModel.isCollapsed);
     const canCollapse = globalStore.get(nodeModel.canCollapse);
+    const hasOtherTab = (globalStore.get(blockEnv.atoms.workspace)?.tabids?.length ?? 0) > 1;
     const menu: ContextMenuItem[] = [
         {
             label: magnified ? "Un-Magnify Block" : "Magnify Block",
@@ -55,6 +57,13 @@ export function handleHeaderContextMenu(
             enabled: collapsed || canCollapse,
             click: () => {
                 nodeModel.toggleCollapse();
+            },
+        },
+        {
+            label: "Move to Tab...",
+            enabled: hasOtherTab,
+            click: () => {
+                MoveBlockToTabModel.getInstance().open(blockId);
             },
         },
         { type: "separator" },

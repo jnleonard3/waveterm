@@ -47,7 +47,7 @@ func resolveTargetTabId(explicitTabId string) (string, error) {
 		}
 		return explicitTabId, nil
 	}
-	tabId := getTabIdFromEnv()
+	tabId := getCurrentTabId()
 	if tabId == "" {
 		return "", fmt.Errorf("no WAVETERM_TABID env var set (use --tab to target a tab)")
 	}

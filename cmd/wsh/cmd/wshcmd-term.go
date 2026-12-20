@@ -32,7 +32,7 @@ var termCmd = &cobra.Command{
 
 func init() {
 	termCmd.Flags().BoolVarP(&termMagnified, "magnified", "m", false, "open view in magnified mode")
-	termCmd.Flags().StringVar(&termTabId, "tab", "", "target tab id (defaults to WAVETERM_TABID)")
+	termCmd.Flags().StringVar(&termTabId, "tab", "", "target tab id (defaults to the calling block's tab)")
 	termCmd.Flags().BoolVar(&termJSON, "json", false, "output creation result as JSON")
 	termCmd.Flags().BoolVar(&termNoFocus, "no-focus", false, "create block without focusing it")
 	rootCmd.AddCommand(termCmd)

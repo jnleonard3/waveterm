@@ -48,7 +48,7 @@ func launchRun(cmd *cobra.Command, args []string) (rtnErr error) {
 		}
 	}
 
-	tabId := getTabIdFromEnv()
+	tabId := getCurrentTabId()
 	if tabId == "" {
 		return fmt.Errorf("no WAVETERM_TABID env var set")
 	}

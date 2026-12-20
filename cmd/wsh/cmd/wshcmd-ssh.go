@@ -64,7 +64,7 @@ func sshRun(cmd *cobra.Command, args []string) (rtnErr error) {
 	wshclient.ConnConnectCommand(RpcClient, connOpts, &wshrpc.RpcOpts{Timeout: 60000})
 
 	if newBlock {
-		tabId := getTabIdFromEnv()
+		tabId := getCurrentTabId()
 		if tabId == "" {
 			return fmt.Errorf("no WAVETERM_TABID env var set")
 		}

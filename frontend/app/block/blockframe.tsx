@@ -5,6 +5,7 @@ import { BlockModel } from "@/app/block/block-model";
 import { BlockFrame_Header, handleHeaderContextMenu } from "@/app/block/blockframe-header";
 import { blockViewToIcon, blockViewToName, getViewIconElem, useTabBackground } from "@/app/block/blockutil";
 import { ConnStatusOverlay } from "@/app/block/connstatusoverlay";
+import { MoveToTabPopover } from "@/app/block/movetotabpopover";
 import { ChangeConnectionBlockModal } from "@/app/modals/conntypeahead";
 import { getBlockComponentModel, globalStore, useBlockAtom } from "@/app/store/global";
 import { useTabModel } from "@/app/store/tab-model";
@@ -238,6 +239,7 @@ const BlockFrame_Default_Component = (props: BlockFrameProps) => {
                 {showHeader && <ErrorBoundary fallback={headerElemNoView}>{headerElem}</ErrorBoundary>}
                 {preview ? previewElem : children}
             </div>
+            {preview ? null : <MoveToTabPopover nodeModel={nodeModel} blockRef={blockModel?.blockRef} />}
             {preview || viewModel == null || !connModalOpen ? null : (
                 <ChangeConnectionBlockModal
                     blockId={nodeModel.blockId}

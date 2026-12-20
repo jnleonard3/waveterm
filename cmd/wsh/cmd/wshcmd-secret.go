@@ -176,7 +176,7 @@ func secretUiRun(cmd *cobra.Command, args []string) (rtnErr error) {
 		sendActivity("secret", rtnErr == nil)
 	}()
 
-	tabId := getTabIdFromEnv()
+	tabId := getCurrentTabId()
 	if tabId == "" {
 		return fmt.Errorf("no WAVETERM_TABID env var set")
 	}

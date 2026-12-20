@@ -5,6 +5,19 @@ import { CSSProperties } from "react";
 import { XYCoord } from "react-dnd";
 import { DropDirection, FlexDirection, NavigateDirection } from "./types";
 
+/**
+ * Whether a backend layout action that has not been persisted away yet still brings a block into the tree.
+ * A block with such an action is about to get a node, so it is not an orphan even though it has none yet.
+ */
+export function isBlockReferencedByPendingAction(actions: LayoutActionData[], blockId: string): boolean {
+    if (actions == null) {
+        return false;
+    }
+    return actions.some(
+        (action) => action.blockid === blockId && action.actiontype !== "delete" && action.actiontype !== "detach"
+    );
+}
+
 export function reverseFlexDirection(flexDirection: FlexDirection): FlexDirection {
     return flexDirection === FlexDirection.Row ? FlexDirection.Column : FlexDirection.Row;
 }

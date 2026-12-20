@@ -56,7 +56,7 @@ func wavepathRun(cmd *cobra.Command, args []string) (rtnErr error) {
 	open, _ := cmd.Flags().GetBool("open")
 	openExternal, _ := cmd.Flags().GetBool("open-external")
 
-	tabId := getTabIdFromEnv()
+	tabId := getCurrentTabId()
 	if tabId == "" {
 		return fmt.Errorf("no WAVETERM_TABID env var set")
 	}

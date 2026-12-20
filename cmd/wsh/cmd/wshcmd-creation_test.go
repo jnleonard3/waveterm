@@ -4,11 +4,13 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
+	"github.com/wavetermdev/waveterm/pkg/wshutil"
 )
 
 func TestParseArgsAfterDelimiter(t *testing.T) {
@@ -91,5 +93,102 @@ func TestResolveTargetTabId(t *testing.T) {
 	}
 	if _, err := resolveTargetTabId("   "); err == nil {
 		t.Fatalf("expected empty explicit tab error")
+	}
+}
+
+func stubTabLookup(t *testing.T, fn func(blockId string) (string, error)) *int {
+	t.Helper()
+	orig := lookupTabIdForBlock
+	calls := 0
+	lookupTabIdForBlock = func(blockId string) (string, error) {
+		calls++
+		return fn(blockId)
+	}
+	t.Cleanup(func() { lookupTabIdForBlock = orig })
+	return &calls
+}
+
+func TestResolveCurrentTabIdPrefersTheBlocksCurrentTab(t *testing.T) {
+	var asked string
+	stubTabLookup(t, func(blockId string) (string, error) {
+		asked = blockId
+		return "current-tab", nil
+	})
+	if got := resolveCurrentTabId(true, "my-block", "stale-env-tab"); got != "current-tab" {
+		t.Fatalf("got %q, want the looked-up tab", got)
+	}
+	if asked != "my-block" {
+		t.Fatalf("looked up %q, want the calling block", asked)
+	}
+}
+
+func TestResolveCurrentTabIdFallsBackToEnvironment(t *testing.T) {
+	calls := stubTabLookup(t, func(blockId string) (string, error) {
+		return "", fmt.Errorf("server unavailable")
+	})
+	if got := resolveCurrentTabId(true, "my-block", "env-tab"); got != "env-tab" {
+		t.Fatalf("lookup failure: got %q, want env tab", got)
+	}
+	stubTabLookup(t, func(blockId string) (string, error) { return "", nil })
+	if got := resolveCurrentTabId(true, "my-block", "env-tab"); got != "env-tab" {
+		t.Fatalf("empty lookup result: got %q, want env tab", got)
+	}
+	*calls = 0
+	if got := resolveCurrentTabId(true, "", "env-tab"); got != "env-tab" {
+		t.Fatalf("no block id: got %q, want env tab", got)
+	}
+	if got := resolveCurrentTabId(false, "my-block", "env-tab"); got != "env-tab" {
+		t.Fatalf("no rpc client: got %q, want env tab", got)
+	}
+	if *calls != 0 {
+		t.Fatalf("lookup must not run without a block id or an rpc client")
+	}
+}
+
+func TestResolveTargetTabIdExplicitTabDoesNoLookup(t *testing.T) {
+	t.Setenv("WAVETERM_BLOCKID", "my-block")
+	t.Setenv("WAVETERM_TABID", "ambient-tab")
+	calls := stubTabLookup(t, func(blockId string) (string, error) { return "current-tab", nil })
+	got, err := resolveTargetTabId("explicit-tab")
+	if err != nil || got != "explicit-tab" {
+		t.Fatalf("explicit failed: %q %v", got, err)
+	}
+	if *calls != 0 {
+		t.Fatalf("an explicit tab must not trigger a lookup")
+	}
+}
+
+func TestGetCurrentTabIdUsesLookupWhenConnected(t *testing.T) {
+	t.Setenv("WAVETERM_BLOCKID", "my-block")
+	t.Setenv("WAVETERM_TABID", "ambient-tab")
+	stubTabLookup(t, func(blockId string) (string, error) { return "current-tab", nil })
+	if got := getCurrentTabId(); got != "ambient-tab" {
+		t.Fatalf("without an rpc client the environment is used, got %q", got)
+	}
+	origClient := RpcClient
+	RpcClient = &wshutil.WshRpc{}
+	t.Cleanup(func() { RpcClient = origClient })
+	if got := getCurrentTabId(); got != "current-tab" {
+		t.Fatalf("with an rpc client the block's tab is used, got %q", got)
+	}
+}
+
+func TestParseMoveBlockTabId(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in      string
+		want    string
+		wantErr bool
+	}{
+		{"0123abcd-0000-0000-0000-000000000000", "0123abcd-0000-0000-0000-000000000000", false},
+		{"tab:0123abcd-0000-0000-0000-000000000000", "0123abcd-0000-0000-0000-000000000000", false},
+		{"block:0123abcd-0000-0000-0000-000000000000", "", true},
+		{"  ", "", true},
+		{"", "", true},
+	} {
+		got, err := parseMoveBlockTabId(tc.in)
+		if (err != nil) != tc.wantErr || got != tc.want {
+			t.Fatalf("parseMoveBlockTabId(%q) = %q, %v", tc.in, got, err)
+		}
 	}
 }
