@@ -40,7 +40,13 @@ import { boundNumber, fireAndForget, isBlank, stringToBase64 } from "@/util/util
 import * as jotai from "jotai";
 import * as React from "react";
 import { getBlockingCommand } from "./shellblocking";
-import { computeTheme, DefaultTermTheme, getTermHeaderText, isLikelyOnSameHost, trimTerminalSelection } from "./termutil";
+import {
+    computeTheme,
+    DefaultTermTheme,
+    getTermHeaderText,
+    isLikelyOnSameHost,
+    trimTerminalSelection,
+} from "./termutil";
 import { TermWrap, WebGLSupported } from "./termwrap";
 
 export class TermViewModel implements ViewModel {
