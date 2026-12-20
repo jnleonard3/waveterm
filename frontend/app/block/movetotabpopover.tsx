@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { refocusNode } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { useTabModel } from "@/app/store/tab-model";
 import { makeORef } from "@/app/store/wos";
@@ -97,7 +98,7 @@ const MoveToTabPopoverContent = React.memo(({ nodeModel, blockRef }: MoveToTabPo
 
     const close = React.useCallback(() => {
         model.close();
-        nodeModel.focusNode();
+        refocusNode(nodeModel.blockId);
     }, [model, nodeModel]);
 
     const { refs, floatingStyles, context } = useFloating({
@@ -139,6 +140,7 @@ const MoveToTabPopoverContent = React.memo(({ nodeModel, blockRef }: MoveToTabPo
             try {
                 await env.rpc.MoveBlockCommand(TabRpcClient, { blockid: nodeModel.blockId, tabid: tabId });
                 model.close();
+                refocusNode(null);
             } catch (e) {
                 setError(e?.message ?? String(e));
                 setBusy(false);

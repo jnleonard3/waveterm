@@ -203,54 +203,57 @@ const BlockFrame_Default_Component = (props: BlockFrameProps) => {
     const showRail = showCollapsed && collapseAxis === "row";
     const showHeader = showCollapsed ? !showRail : !noHeader;
     return (
-        <div
-            className={clsx("block", "block-frame-default", "block-" + nodeModel.blockId, {
-                "block-focused": isFocused || preview,
-                "block-preview": preview,
-                "block-no-highlight": numBlocksInTab === 1 && !aiPanelVisible,
-                ephemeral: isEphemeral,
-                magnified: isMagnified,
-                collapsed: showCollapsed,
-                "collapsed-rail": showRail,
-            })}
-            data-blockid={nodeModel.blockId}
-            onClick={blockModel?.onClick}
-            onPointerEnter={blockModel?.onPointerEnter}
-            onFocusCapture={blockModel?.onFocusCapture}
-            ref={blockModel?.blockRef}
-            style={
-                {
-                    "--magnified-block-opacity": magnifiedBlockOpacity,
-                    "--magnified-block-blur": `${magnifiedBlockBlur}px`,
-                } as React.CSSProperties
-            }
-            inert={preview || undefined}
-        >
-            <BlockMask nodeModel={nodeModel} />
-            {preview || viewModel == null || !manageConnection ? null : (
-                <ConnStatusOverlay
-                    nodeModel={nodeModel}
-                    viewModel={viewModel}
-                    changeConnModalAtom={changeConnModalAtom}
-                />
-            )}
-            <div className="block-frame-default-inner" style={innerStyle}>
-                {showRail && <BlockFrame_Rail nodeModel={nodeModel} viewModel={viewModel} />}
-                {showHeader && <ErrorBoundary fallback={headerElemNoView}>{headerElem}</ErrorBoundary>}
-                {preview ? previewElem : children}
+        <>
+            <div
+                className={clsx("block", "block-frame-default", "block-" + nodeModel.blockId, {
+                    "block-focused": isFocused || preview,
+                    "block-preview": preview,
+                    "block-no-highlight": numBlocksInTab === 1 && !aiPanelVisible,
+                    ephemeral: isEphemeral,
+                    magnified: isMagnified,
+                    collapsed: showCollapsed,
+                    "collapsed-rail": showRail,
+                })}
+                data-blockid={nodeModel.blockId}
+                onClick={blockModel?.onClick}
+                onPointerEnter={blockModel?.onPointerEnter}
+                onFocusCapture={blockModel?.onFocusCapture}
+                ref={blockModel?.blockRef}
+                style={
+                    {
+                        "--magnified-block-opacity": magnifiedBlockOpacity,
+                        "--magnified-block-blur": `${magnifiedBlockBlur}px`,
+                    } as React.CSSProperties
+                }
+                inert={preview || undefined}
+            >
+                <BlockMask nodeModel={nodeModel} />
+                {preview || viewModel == null || !manageConnection ? null : (
+                    <ConnStatusOverlay
+                        nodeModel={nodeModel}
+                        viewModel={viewModel}
+                        changeConnModalAtom={changeConnModalAtom}
+                    />
+                )}
+                <div className="block-frame-default-inner" style={innerStyle}>
+                    {showRail && <BlockFrame_Rail nodeModel={nodeModel} viewModel={viewModel} />}
+                    {showHeader && <ErrorBoundary fallback={headerElemNoView}>{headerElem}</ErrorBoundary>}
+                    {preview ? previewElem : children}
+                </div>
+                {preview || viewModel == null || !connModalOpen ? null : (
+                    <ChangeConnectionBlockModal
+                        blockId={nodeModel.blockId}
+                        nodeModel={nodeModel}
+                        viewModel={viewModel}
+                        blockRef={blockModel?.blockRef}
+                        changeConnModalAtom={changeConnModalAtom}
+                        connBtnRef={connBtnRef}
+                    />
+                )}
             </div>
+            {/* outside the block element: React events bubble through portals, and the block would take focus back from the popover */}
             {preview ? null : <MoveToTabPopover nodeModel={nodeModel} blockRef={blockModel?.blockRef} />}
-            {preview || viewModel == null || !connModalOpen ? null : (
-                <ChangeConnectionBlockModal
-                    blockId={nodeModel.blockId}
-                    nodeModel={nodeModel}
-                    viewModel={viewModel}
-                    blockRef={blockModel?.blockRef}
-                    changeConnModalAtom={changeConnModalAtom}
-                    connBtnRef={connBtnRef}
-                />
-            )}
-        </div>
+        </>
     );
 };
 
